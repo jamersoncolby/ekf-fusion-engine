@@ -1,0 +1,43 @@
+# CMake & C++ Build Artifacts
+build/
+build-*/
+cmake-build-*/
+out/
+*.o
+*.a
+*.so
+*.dylib
+*.exe
+compile_commands.json
+
+# Python & PyTorch Environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.pt
+*.pth
+*.onnx
+*.engine
+*.plan
+
+# Robotics Telemetry, Point Clouds & Datasets
+*.mcap
+*.bag
+*.db3
+*.pcd
+*.ply
+*.bin
+*.csv
+*.parquet
+data/
+datasets/
+logs/
+
+# IDE, Git & OS Metadata
+.git/
+.cache/
+.vscode/
+.idea/
+.DS_Store
+

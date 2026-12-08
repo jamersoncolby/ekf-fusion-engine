@@ -1,0 +1,42 @@
+name: C++17 Build & Sanitizer CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-22.04
+    container:
+      image: ubuntu:22.04
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install Dependencies
+        run: |
+          apt-get update && apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build libeigen3-dev libgtest-dev clang-format
+
+      - name: Configure & Build (Debug + ASan/UBSan)
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_SANITIZERS=ON
+          cmake --build build
+
+      - name: Run GoogleTest Suite
+        run: |
+          ctest --test-dir build --output-on-failure
+
+  docker-runtime-check:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Verify Multi-Stage Production Docker Build
+        run: |
+          docker build -f docker/Dockerfile --target runtime -t ekf-fusion-runtime:ci .
+
