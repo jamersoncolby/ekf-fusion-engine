@@ -2,7 +2,43 @@
 
 16-week development plan, **Mon Dec 7, 2026 → Sat Mar 27, 2027**, mirrored from the Google Calendar schedule (times are America/Denver).
 
-**Agents:** scope work to the **current week's section only**. Phase 1 deliverables land in this repo (`ekf-fusion-engine`); later phases build on its `ekf_core` poses. All work follows the invariants in [AGENTS.md](AGENTS.md). No-AI Warmup items are the owner's solo practice. Never implement them, even if a warmup stub (e.g. `ransac_icp.cpp`) is visible in the tree.
+**Agents:** scope work to the **current week's section only**. A week's job is to produce its **Deliverables**; tasks are just the route there. Phase 1 deliverables land in this repo (`ekf-fusion-engine`); later phases build on its `ekf_core` poses. All work follows the invariants in [AGENTS.md](AGENTS.md). No-AI Warmup items are the owner's solo practice. Never implement them, even if a warmup stub (e.g. `ransac_icp.cpp`) is visible in the tree.
+
+---
+
+## How to Read This Plan
+
+Each week has four parts:
+
+| Part | Meaning |
+|---|---|
+| **Warmup** | Owner's no-AI practice. Not a deliverable, never done by an agent |
+| **Tasks** | Work for the AI Build and Weekend Sprint blocks |
+| **Deliverables** | Numbered outputs (`W1-D1`, …) with the exact file, tag, or artifact and where it lives |
+| **Done when** | The measurable check that decides whether the week's deliverables are accepted |
+
+**A deliverable counts as delivered only when all of these are true:**
+1. It's merged to `main` of the named repo (or, for non-code items, saved at the named location).
+2. CI is green on that commit.
+3. Any number it claims (latency, error, accuracy) is reproducible with a command written in the README.
+4. Its checkbox below is ticked, and the commit message references its ID (e.g. `W1-D2: add EuRoC replay`).
+
+If a week's **Done when** check fails, the unfinished deliverables move into the phase buffer (see each phase header), never silently into the next week.
+
+---
+
+## Deliverables at a Glance
+
+| Phase | Repo (default name) | Release tag | Exit deliverable (portfolio-facing) | Acceptance headline |
+|---|---|---|---|---|
+| 1 | `ekf-fusion-engine` | `v0.2.0` | ESKF library + replay CLI, README benchmark table, Foxglove screenshot | p99 < 50,000 ns; CI enforces sanitizers, format, tidy |
+| 2 | `lidar-camera-calib` | `v0.1.0` | Deskew before/after GIF, extrinsic convergence plot, GT label exporter | Median extrinsic error < 1 cm / < 0.5° over ≥ 20 trials |
+| 3 | `trt-perception` | `v0.1.0` | C++20 TensorRT wrapper, FP32/FP16/INT8 accuracy & latency table | p99 frame < 15 ms on L4; zero steady-state `cudaMalloc` |
+| 4 | `sim2real-eval` | `v0.1.0` | Isaac Lab data generator, ATE/RPE report, 3DGS fly-through video | One script reproduces ATE/RPE + recall; PSNR/SSIM on held-out views |
+| 5 | `vision-training` | `v0.1.0` | Training harness, ViT attention figures, training→TensorRT benchmark | PyTorch → TRT FP16 accuracy drop quantified; p99 reported |
+| Launch | — | — | Resume, 15-min deck, applications | 10–15 applications sent |
+
+Repo names are defaults until the W2 repo-topology decision (see Open Decisions).
 
 ---
 
@@ -15,21 +51,21 @@
 | **Weekend Sprint** (4 hr) | Sat 4:00–8:00 PM (or Sun 6:00–10:00 PM) | Multi-agent (2 by default, max 3 on Pro); separate `git worktree` for tests/CI |
 
 **Session hygiene (applies to every AI block):**
-- Start each block with a fresh session and point the agent at this week's section; end it by ticking boxes here and committing.
-- Every week ends with a **Done when** check. If it fails, the item rolls into the phase's buffer, not into the next week's AI Build.
+- Start each block with a fresh session and name the deliverable IDs it targets (e.g. "W1 AI Build: W1-D1, W1-D2").
+- End each block by ticking delivered items, committing, and filling the Token Log row.
 
 ## Phase Overview
 
-| Phase | Weeks | Dates | Theme | Compute | Phase exit artifact |
-|---|---|---|---|---|---|
-| 1 | W1–W2 | Dec 7 – Dec 19 | EKF DevOps & C++17 Hardening | Mac (local Docker) | Green CI, p50/p99 table, Foxglove screenshot |
-| 2 | W3–W5 | Dec 21 – Jan 9 | Multi-Sensor Calibration & Ground Truth | Mac | Deskew before/after GIF, extrinsic convergence plot |
-| 3 | W6–W8 | Jan 11 – Jan 30 | C++20 TensorRT GPU Perception | **Cloud GPU** | FP32/FP16/INT8 accuracy & latency table |
-| 4 | W9–W11 | Feb 1 – Feb 20 | Isaac Lab Sim-to-Real & 3DGS | **Cloud GPU (RTX-class)** | ATE/RPE report, 3DGS fly-through video |
-| 5 | W12–W15 | Feb 22 – Mar 20 | Deep Learning, ViTs, 3D Perception & Training→TensorRT | **Cloud GPU** | Training→engine benchmark table, attention-map figures |
-| Launch | W16 | Mar 22 – Mar 27 | Resume, Portfolio & Mock Loops | Mac | Deck, resume, applications |
+| Phase | Weeks | Dates | Theme | Compute |
+|---|---|---|---|---|
+| 1 | W1–W2 | Dec 7 – Dec 19 | EKF DevOps & C++17 Hardening | Mac (local Docker) |
+| 2 | W3–W5 | Dec 21 – Jan 9 | Multi-Sensor Calibration & Ground Truth | Mac |
+| 3 | W6–W8 | Jan 11 – Jan 30 | C++20 TensorRT GPU Perception | AWS `g6.xlarge` |
+| 4 | W9–W11 | Feb 1 – Feb 20 | Isaac Lab Sim-to-Real & 3DGS | AWS `g6.2xlarge` |
+| 5 | W12–W15 | Feb 22 – Mar 20 | Deep Learning, ViTs, 3D Perception & Training→TensorRT | AWS `g6.xlarge` (+ spot) |
+| Launch | W16 | Mar 22 – Mar 27 | Resume, Portfolio & Mock Loops | Mac |
 
-**Portfolio rule:** each phase's exit artifact (README section + GIF/plot) is produced in that phase's final Weekend Sprint, not saved for W16. W16 only polishes.
+**Portfolio rule:** each phase's exit deliverable (README section + GIF/plot) is produced in that phase's final Weekend Sprint, not saved for W16. W16 only polishes.
 
 ---
 
@@ -40,12 +76,12 @@
 - **Benchmark reference:** the official p50/p99 numbers for `ekf_core` are measured in the Release build inside the `dev` container on this Mac, and the README states the host. CI numbers are informational only (shared runners are noisy).
 
 ### Cloud GPU (Phases 3–5)
-Yes, all GPU work runs on rented NVIDIA GPUs. Constraints that drive provider choice:
+All GPU work runs on rented NVIDIA GPUs. Constraints that drove the provider choice:
 
-1. **Pick a full VM, not a container pod.** The workflow depends on Docker + DevContainers + NVIDIA Container Toolkit. Pod-style services (RunPod pods, Vast containers) run *you inside* a container and generally can't run Docker. Use a VM provider: AWS EC2 (g6 = L4, g6e = L40S), GCP (L4), Lambda Cloud, or NVIDIA Brev. Connect with VS Code **Remote-SSH**, then "Reopen in Container".
-2. **Isaac Lab / Isaac Sim needs an RTX-class GPU** (ray-tracing cores): L4, L40S, A10G, RTX A6000/4090/5090. **A100/H100 won't run Isaac Sim.** They're fine for Phase 5 training only.
-3. **TensorRT engines are GPU-specific.** An engine serialized on an L4 won't load on an A10G. Pick **one** GPU type for all Phase 3/5 benchmarks and record it in the README; rebuild engines from ONNX on any other GPU.
-4. **Storage persists, instances don't.** Keep datasets, checkpoints and engines on a persistent volume (EBS / persistent disk / Lambda filesystem). Stop the instance at the end of every block. A forgotten instance is the single biggest cost risk.
+1. **A full VM, not a container pod.** The workflow depends on Docker + DevContainers + NVIDIA Container Toolkit. Pod-style services (RunPod pods, Vast containers) run *you inside* a container and generally can't run Docker. Connect with VS Code **Remote-SSH**, then "Reopen in Container".
+2. **Isaac Lab / Isaac Sim needs an RTX-class GPU** (ray-tracing cores): L4, L40S, A10G, RTX A6000/4090/5090. **A100/H100 won't run Isaac Sim.**
+3. **TensorRT engines are GPU-specific.** An engine serialized on an L4 won't load on an A10G. One GPU type is used for all Phase 3/5 benchmarks; rebuild engines from ONNX on any other GPU.
+4. **Storage persists, instances don't.** Datasets, checkpoints and engines live on a persistent volume. Stop the instance at the end of every block. A forgotten instance is the single biggest cost risk.
 
 **✅ Decision (Dec 7): AWS EC2 G6, us-east-1.**
 
@@ -102,11 +138,12 @@ Both g6 sizes are the same L4 GPU, so TensorRT engines and benchmark numbers sta
 
 ### Token Log
 
-| Week | Date | Block | 5h % used (end) | 7d % used (end) | Cloud GPU h / $ | Notes |
-|---|---|---|---|---|---|
-| W1 | Dec 8 | AI Build | | | – | |
-| W1 | Dec 10 | AI Build | | | – | |
-| W1 | Dec 12 | Sprint | | | – | |
+| Week | Date | Block | Time | Deliverables targeted | 5h % used (end) | 7d % used (end) | Cloud GPU h / $ | Notes |
+|---|---|---|---|---|---|---|---|---|
+| W1 | Dec 7 | Planning (unscheduled) | ~2 h | — | | | – | ROADMAP written (deliverables, AWS G6 plan, token tracking); status line set up; Google Calendar cleaned (96 duplicate 12-week events deleted, 48 build/sprint descriptions updated) |
+| W1 | Dec 8 | AI Build | | W1-D1, W1-D2 | | | – | |
+| W1 | Dec 10 | AI Build | | W1-D1, W1-D2 | | | – | |
+| W1 | Dec 12 | Sprint | | W1-D3 – W1-D5 | | | – | |
 
 ---
 
@@ -122,18 +159,19 @@ Both g6 sizes are the same L4 GPU, so TensorRT engines and benchmark numbers sta
 
 Datasets live **outside** the repo (`~/datasets/` locally, `/data` on cloud) and are never committed. Check licenses: KITTI and nuScenes are non-commercial, which is fine for a portfolio but should be cited in READMEs.
 
+**Media convention (all repos):** figures, GIFs and screenshots go in `docs/media/`, kept under ~10 MB each; longer videos are linked (e.g. GitHub release asset), not committed.
+
 ---
 
 ## Repo Topology *(decide by W2 Sprint)*
 
-Phases 2–4 consume `ekf_core`. Recommended: **separate repo per phase**, consuming `ekf_core` via CMake `FetchContent` pinned to a git tag (e.g. `ekf_core v0.2.0` at end of Phase 1). This keeps each repo a clean portfolio piece, keeps `ekf_core` on C++17 while Phase 3 uses C++20, and makes the dependency explicit.
-
-- [ ] Add `install()`/`export()` targets so `ekf_core` is consumable (W2)
-- [ ] Tag `v0.2.0` at Phase 1 exit (W2 Sprint)
+Phases 2–5 consume `ekf_core`. Recommended: **separate repo per phase** (default names in *Deliverables at a Glance*), consuming `ekf_core` via CMake `FetchContent` pinned to a git tag (`v0.2.0` at end of Phase 1). This keeps each repo a clean portfolio piece, keeps `ekf_core` on C++17 while Phase 3 uses C++20, and makes the dependency explicit.
 
 ---
 
 ## Phase 1 — EKF DevOps & C++17 Hardening
+
+**Repo:** `ekf-fusion-engine` · **Exit tag:** `v0.2.0` · **Buffer:** none (Phase 2 holiday weeks absorb slip)
 
 **Status snapshot (Dec 7):** scaffolding exists but nothing builds yet.
 - Present: `AGENTS.md`, `docker/Dockerfile` (dev/builder/runtime stages), `.devcontainer/`, `.github/workflows/ci.yml`, `.clang-format`, `.clang-tidy`, `include/ekf_core/state_estimator.hpp` (API only), `tests/test_state_estimator.cpp`, `apps/main.cpp` (synthetic log only).
@@ -142,178 +180,201 @@ Phases 2–4 consume `ekf_core`. Recommended: **separate repo per phase**, consu
 
 ### W1 · Dec 7 – Dec 12
 - **Warmup:** 1D/3D Kalman update without `.inverse()`, ring buffer, RAII, `std::optional`
-- **AI Build (Tue Dec 8 / Thu Dec 10):**
-  - [ ] Implement `src/state_estimator.cpp`: ESKF `Predict()` / `UpdateVision()` with `.ldlt()` solves, Joseph-form or symmetrized covariance update, `Status` returns
-  - [ ] Verify DevContainer builds and opens on arm64 Mac *(file exists, not yet verified)*
-  - [ ] Review `AGENTS.md` against the real code *(exists)*
-  - [ ] Debug + ASan/UBSan build clean; `ctest` green
-- **Weekend Sprint (Sat Dec 12):**
-  - [ ] Replay CLI: EuRoC CSV reader in `apps/` (MCAP writer can follow in W2)
-  - [ ] Run GoogleTest suite under sanitizers
-  - [ ] Log p50/p99 latency (Release, in container, on Mac) into README
-  - [ ] **AWS setup (15 min, non-AI):** create account + MFA, IAM user, AWS Budgets alerts, and request **Service Quotas → EC2 → "Running On-Demand G and VT instances" = 8 vCPUs** and **"All G and VT Spot Instance Requests" = 8 vCPUs** in us-east-1 (approval can take days)
-- **Done when:** fresh clone → `cmake` + `ctest` green in container; CI green on push; README has a first p50/p99 row; p99 < 50,000 ns.
+- **Tasks: AI Build (Tue Dec 8 / Thu Dec 10):**
+  - Implement ESKF `Predict()` / `UpdateVision()` with `.ldlt()` solves, symmetrized (or Joseph-form) covariance update, `Status` returns
+  - Verify the DevContainer builds and opens on the arm64 Mac; review `AGENTS.md` against the real code
+  - Get the Debug + ASan/UBSan build clean
+- **Tasks: Weekend Sprint (Sat Dec 12):**
+  - EuRoC CSV reader in `apps/`; run the suite under sanitizers; Release latency run
+  - AWS account setup (non-AI, 15 min)
+- **Deliverables:**
+  - [ ] **W1-D1** `src/state_estimator.cpp`: working ESKF implementation. *Where:* `ekf-fusion-engine/src/`
+  - [ ] **W1-D2** Green Debug+sanitizer build and `ctest` in the `dev` container and in CI. *Where:* GitHub Actions run on `main`
+  - [ ] **W1-D3** `ekf_cli` replays a EuRoC sequence from CSV and prints the estimated trajectory. *Where:* `apps/`, usage in README
+  - [ ] **W1-D4** First p50/p99 latency row (host, build type, sequence). *Where:* `README.md` → `## Benchmarks`
+  - [ ] **W1-D5** AWS account (MFA, IAM user, Budgets alerts $50/$100/$150/$200) and G/VT quota requests (8 vCPU on-demand, 8 vCPU spot, us-east-1) submitted. *Where:* AWS console; request IDs noted in Token Log "Notes"
+- **Done when:** fresh clone → `cmake` + `ctest` green in container; CI green on `main`; p99 < 50,000 ns; quota requests show "Pending" or "Approved".
 
 ### W2 · Dec 14 – Dec 19
 - **Warmup:** Timestamp SE(3) interpolation queue, ring buffer, `std::optional`, `std::span`
-- **AI Build (Tue Dec 15 / Thu Dec 17):**
-  - [ ] Harden out-of-order timestamp & NaN/Inf guards (tests for each `Status` path)
-  - [ ] Add SE(3) pose interpolation query (needed by Phase 2 deskewing)
-  - [ ] Enforce clang-tidy in CI (fail on warnings)
-  - [ ] Finalize CI: add clang-format check and Release benchmark job (informational)
-  - [ ] Expand GoogleTest edge cases *(alt plan)*
-- **Weekend Sprint (Sat Dec 19):**
-  - [ ] Verify slim runtime Docker build (`--target runtime`)
-  - [ ] MCAP export from replay CLI; inspect trajectory vs EuRoC ground truth in Foxglove Studio
-  - [ ] `install()`/`export()` targets; tag `v0.2.0`
-  - [ ] **Phase 1 exit artifact:** README benchmark table + Foxglove screenshot
-- **Done when:** all `Status` paths tested; CI enforces format + tidy + sanitizers; `v0.2.0` tagged.
+- **Tasks: AI Build (Tue Dec 15 / Thu Dec 17):**
+  - Harden out-of-order timestamp & NaN/Inf guards; add SE(3) pose interpolation query (needed by Phase 2 deskewing)
+  - Enforce clang-tidy and clang-format in CI; add an informational Release benchmark job
+  - Expand GoogleTest edge cases *(alt plan)*
+- **Tasks: Weekend Sprint (Sat Dec 19):**
+  - Verify slim runtime Docker build; MCAP export; Foxglove inspection vs EuRoC ground truth
+  - `install()`/`export()` CMake targets; tag release
+- **Deliverables:**
+  - [ ] **W2-D1** One GoogleTest case per `Status` path (`kOk`, `kOutOfOrderTimestamp`, `kInvalidMeasurement`, `kNumericalInstability`). *Where:* `tests/test_state_estimator.cpp`
+  - [ ] **W2-D2** SE(3) pose interpolation API + tests. *Where:* `include/ekf_core/`, `src/`, `tests/`
+  - [ ] **W2-D3** CI fails on format, tidy or sanitizer errors. *Where:* `.github/workflows/ci.yml`
+  - [ ] **W2-D4** `ekf_cli --mcap out.mcap` export + Foxglove screenshot of estimate vs ground truth. *Where:* `apps/`, `docs/media/foxglove_euroc.png`
+  - [ ] **W2-D5** `ekf_core` consumable via `find_package`/`FetchContent`; tag **`v0.2.0`** pushed. *Where:* `CMakeLists.txt`, GitHub tag
+  - [ ] **W2-D6** Repo-topology decision recorded. *Where:* Open Decisions table below
+  - [ ] **Phase 1 exit:** README has Benchmarks table, Foxglove screenshot, build/replay instructions
+- **Done when:** all `Status` paths tested; CI enforces format + tidy + sanitizers; `v0.2.0` tagged; runtime image builds via `docker build --target runtime`.
 
 ## Phase 2 — Multi-Sensor Calibration & Ground Truth
 
-**Buffer:** the holiday weeks (W3–W4) are run at **reduced scope**. If a week slips, the cut line is W5's *(alt plan)* item.
+**Repo:** `lidar-camera-calib` · **Exit tag:** `v0.1.0` · **Buffer:** the holiday weeks (W3–W4) run at **reduced scope**. If a week slips, the first cut is W5-D3.
 
 ### W3 · Dec 21 – Dec 26
 - ⚠️ Thu Dec 24 (Christmas Eve) & Sat Dec 26: expect to skip or shorten. Plan W3 as one AI Build + one Sprint.
 - **Warmup:** Kabsch SVD rigid alignment with reflection guard (det(R) = +1)
-- **AI Build:**
-  - [ ] New repo; consume `ekf_core v0.2.0` via FetchContent
-  - [ ] LiDAR motion deskewing using Phase 1 interpolated SE(3) poses
-  - [ ] Dataset pipeline setup (KITTI raw loader)
-- **Weekend Sprint (Sat Dec 26):**
-  - [ ] Test deskewing on KITTI sequences; verify point-cloud alignment
-- **Done when:** deskewed vs raw point cloud shows measurably lower plane-fit residual on a known wall/ground patch.
+- **Tasks: AI Build:** create repo consuming `ekf_core v0.2.0`; KITTI raw loader; LiDAR motion deskewing using `ekf_core` interpolated poses
+- **Tasks: Weekend Sprint (Sat Dec 26):** run deskewing on KITTI sequences and measure alignment
+- **Deliverables:**
+  - [ ] **W3-D1** New repo building in CI with `ekf_core v0.2.0` via FetchContent. *Where:* `lidar-camera-calib`
+  - [ ] **W3-D2** Deskew module + unit test on a synthetic rotating scan. *Where:* `lidar-camera-calib/src/`, `tests/`
+  - [ ] **W3-D3** Before/after plane-fit residual numbers on ≥ 2 KITTI drives. *Where:* `README.md` → `## Results`
+- **Done when:** deskewed scans show lower plane-fit RMS residual than raw on a known ground/wall patch, on every tested drive.
 
 ### W4 · Dec 28 – Jan 2
 - ⚠️ Thu Dec 31 (New Year's Eve) & Sat Jan 2: same reduced-scope assumption.
 - **Warmup:** 3-point RANSAC plane & line fitting from scratch (C++17)
-- **AI Build:**
-  - [ ] Targetless camera–LiDAR extrinsic optimizer (Sophus/GTSAM on SE(3))
-- **Weekend Sprint (Sat Jan 2):**
-  - [ ] RANSAC filtering & temporal offset estimation (multi-agent worktree)
-- **Done when:** optimizer recovers KITTI's published extrinsic from a perturbed start (report rotation/translation error).
+- **Tasks: AI Build:** targetless camera–LiDAR extrinsic optimizer (Sophus/GTSAM on SE(3))
+- **Tasks: Weekend Sprint (Sat Jan 2):** RANSAC outlier filtering & temporal offset estimation (multi-agent worktree)
+- **Deliverables:**
+  - [ ] **W4-D1** Extrinsic optimizer CLI: takes a KITTI drive + initial guess, outputs `T_camera_lidar`. *Where:* `lidar-camera-calib/apps/`
+  - [ ] **W4-D2** RANSAC filtering + temporal offset estimate with tests. *Where:* `src/`, `tests/`
+  - [ ] **W4-D3** Single-trial recovery result vs KITTI's published extrinsic. *Where:* `README.md` → `## Results`
+- **Done when:** from a perturbed start, the optimizer converges to KITTI's published extrinsic with reported rotation (°) and translation (cm) error.
 
 ### W5 · Jan 4 – Jan 9
 - **Warmup:** Pinhole projection, radial/tangential distortion Jacobians
-- **AI Build:**
-  - [ ] Automated ground-truth exporter projecting 3D boxes onto images
-  - [ ] Outlier rejection, temporal sync & `.mcap` Foxglove export *(alt plan, first cut if behind)*
-- **Weekend Sprint (Sat Jan 9):**
-  - [ ] Validate sub-cm convergence from perturbed extrinsics (±5°, ±10 cm, N≥20 trials)
-  - [ ] Export MCAP logs
-  - [ ] **Phase 2 exit artifact:** deskew GIF + convergence plot in README
-  - [ ] **Cloud prep for W6:** confirm G-instance quota approved; confirm current g6 pricing; launch a `g6.xlarge` for 15 min to verify `nvidia-smi` + Docker GPU access, then stop it
-- **Done when:** sub-cm / sub-0.5° median error across trials, documented.
+- **Tasks: AI Build:** ground-truth exporter projecting 3D boxes onto images; outlier rejection, temporal sync & `.mcap` export *(alt plan, first cut if behind)*
+- **Tasks: Weekend Sprint (Sat Jan 9):** Monte-Carlo convergence study; MCAP logs; phase write-up; cloud prep
+- **Deliverables:**
+  - [ ] **W5-D1** GT exporter: 3D boxes → per-image 2D labels (JSON) + overlay images. *Where:* `lidar-camera-calib/apps/`, sample overlays in `docs/media/`
+  - [ ] **W5-D2** Convergence study: ≥ 20 trials from ±5° / ±10 cm perturbations, with plot. *Where:* `docs/media/extrinsic_convergence.png`, `README.md`
+  - [ ] **W5-D3** `.mcap` export of deskewed clouds + projections *(cut first if behind)*. *Where:* `apps/`
+  - [ ] **W5-D4** Cloud readiness: quota approved, current g6 pricing confirmed, 15-min `g6.xlarge` smoke test (`nvidia-smi` + `docker run --gpus all`) passed and instance stopped. *Where:* Token Log "Notes"
+  - [ ] **Phase 2 exit:** deskew before/after GIF + convergence plot in README; tag **`v0.1.0`**
+- **Done when:** median error < 1 cm and < 0.5° across ≥ 20 trials, documented; W5-D4 passed.
 
 ## Phase 3 — C++20 TensorRT GPU Perception
 
-**Compute:** cloud GPU VM (see Environments). Stop the instance at the end of every block.
+**Repo:** `trt-perception` · **Exit tag:** `v0.1.0` · **Compute:** `g6.xlarge`. Stop the instance at the end of every block. **Buffer:** if behind, W8-D2 (voxel map) shrinks to detections-only back-projection.
 
 ### W6 · Jan 11 – Jan 16
 - **Warmup:** 2D/3D bounding-box IoU & Non-Maximum Suppression
-- **AI Build:**
-  - [ ] `g6.xlarge` (Deep Learning Base GPU AMI, Ubuntu 22.04) + 200 GB gp3 volume at `/data` + Remote-SSH; idle auto-shutdown script
-  - [ ] CUDA 12 + TensorRT DevContainer (base on NGC `nvcr.io/nvidia/tensorrt` image, `x86_64`)
-  - [ ] Export PyTorch model to ONNX (pick model, e.g. YOLO-class detector or a depth net)
-- **Weekend Sprint (Sat Jan 16):**
-  - [ ] Serialize FP16/INT8 TensorRT engines (INT8 with calibration set); benchmark baseline inference
-- **Done when:** engines build reproducibly from ONNX with one command; baseline latency recorded with GPU type.
+- **Tasks: AI Build:** `g6.xlarge` (Deep Learning Base GPU AMI, Ubuntu 22.04) + 200 GB gp3 at `/data` + Remote-SSH + idle auto-shutdown; CUDA 12 + TensorRT DevContainer (NGC `nvcr.io/nvidia/tensorrt`, `x86_64`); export the chosen PyTorch model to ONNX
+- **Tasks: Weekend Sprint (Sat Jan 16):** serialize FP16/INT8 engines (INT8 with calibration set); baseline benchmark
+- **Deliverables:**
+  - [ ] **W6-D1** Cloud dev environment script/notes (launch, mount, connect, auto-shutdown). *Where:* `trt-perception/docs/cloud.md`
+  - [ ] **W6-D2** GPU DevContainer. *Where:* `trt-perception/.devcontainer/`, `docker/`
+  - [ ] **W6-D3** One command builds FP32/FP16/INT8 engines from ONNX (e.g. `make engines`). *Where:* `trt-perception/scripts/`
+  - [ ] **W6-D4** Baseline latency per precision, with GPU, driver and TensorRT versions. *Where:* `README.md` → `## Benchmarks`
+- **Done when:** a fresh instance + the command in W6-D3 reproduces all three engines; baseline numbers recorded.
 
 ### W7 · Jan 18 – Jan 23
 - **Warmup:** Voxel hashing & 3D Bresenham raycasting
-- **AI Build:**
-  - [ ] Zero-copy C++20 TensorRT FP16/INT8 wrapper (CUDA streams, pinned memory)
-- **Weekend Sprint (Sat Jan 23):**
-  - [ ] Verify zero `cudaMalloc` in steady-state loop (Nsight Systems trace)
-  - [ ] Profile p99 frame latency (< 15 ms)
-- **Done when:** Nsight trace shows no allocations after warmup; p99 < 15 ms on the reference GPU.
+- **Tasks: AI Build:** zero-copy C++20 TensorRT FP16/INT8 wrapper (CUDA streams, pinned memory)
+- **Tasks: Weekend Sprint (Sat Jan 23):** Nsight Systems trace of steady-state loop; p99 profiling
+- **Deliverables:**
+  - [ ] **W7-D1** C++20 inference wrapper library + tests. *Where:* `trt-perception/include/`, `src/`, `tests/`
+  - [ ] **W7-D2** Nsight Systems trace summary (screenshot + note) showing no `cudaMalloc` after warmup. *Where:* `docs/media/nsys_steady_state.png`
+  - [ ] **W7-D3** p50/p99 frame latency per precision. *Where:* `README.md` → `## Benchmarks`
+- **Done when:** zero allocations in steady state; p99 < 15 ms on `g6.xlarge` (L4) for the FP16 engine.
 
 ### W8 · Jan 25 – Jan 30
 - **Warmup:** A* / Dijkstra grid planner with custom priority queue
-- **AI Build:**
-  - [ ] Back-project TensorRT depth/detections with Phase 1 poses into live 3D voxel map; benchmark p99
-- **Weekend Sprint (Sat Jan 30):**
-  - [ ] **Phase 3 exit artifact:** FP32 vs FP16/INT8 accuracy & latency table in README
-- **Done when:** README table states GPU, TensorRT version, precision, mAP/accuracy, p50/p99.
+- **Tasks: AI Build:** back-project TensorRT depth/detections with `ekf_core` poses into a live 3D voxel map; benchmark p99
+- **Tasks: Weekend Sprint (Sat Jan 30):** accuracy evaluation per precision; phase write-up
+- **Deliverables:**
+  - [ ] **W8-D1** FP32 vs FP16 vs INT8 table: accuracy (mAP or depth error), p50/p99, GPU, TRT version. *Where:* `README.md` → `## Benchmarks`
+  - [ ] **W8-D2** Voxel-map demo GIF from a replayed sequence. *Where:* `docs/media/voxel_map.gif`
+  - [ ] **Phase 3 exit:** tag **`v0.1.0`**
+- **Done when:** README table is complete and every number is reproducible from a documented command.
 
 ## Phase 4 — Isaac Lab Sim-to-Real & 3DGS
 
-**Compute:** `g6.2xlarge` (L4, 32 GB RAM). Isaac Sim needs RTX-class GPUs (L4 qualifies; A100/H100 don't) and more than 16 GB of RAM. The Isaac Sim container is large (~20+ GB). Pull it once to the `/data` volume in W9.
+**Repo:** `sim2real-eval` · **Exit tag:** `v0.1.0` · **Compute:** `g6.2xlarge` (L4, 32 GB RAM). Isaac Sim needs RTX-class GPUs and more than 16 GB of RAM; pull its ~20+ GB container to `/data` once in W9. **Buffer:** if behind, W11 uses an existing public scene for 3DGS instead of a recorded one.
 
 ### W9 · Feb 1 – Feb 6
 - **Warmup:** Thread-safe producer–consumer sensor queue (mutex + condition variable)
-- **AI Build:**
-  - [ ] Headless stereo + IMU simulation in NVIDIA Isaac Lab (fallback: MuJoCo, which also runs on the Mac)
-- **Weekend Sprint (Sat Feb 6):**
-  - [ ] Domain-randomized synthetic trajectories with exact ground truth
-- **Done when:** sim exports IMU + stereo + GT poses in the same format the Phase 1 replay CLI reads.
+- **Tasks: AI Build:** headless stereo + IMU simulation in Isaac Lab (fallback: MuJoCo, which also runs on the Mac)
+- **Tasks: Weekend Sprint (Sat Feb 6):** domain-randomized trajectories with exact ground truth
+- **Deliverables:**
+  - [ ] **W9-D1** Headless sim scene + launch script. *Where:* `sim2real-eval/sim/`
+  - [ ] **W9-D2** Generator producing ≥ 5 randomized sequences (IMU + stereo + GT poses) in the EuRoC-style format `ekf_cli` reads. *Where:* `sim2real-eval/scripts/`, outputs on `/data`
+- **Done when:** `ekf_cli` replays a generated sequence without modification.
 
 ### W10 · Feb 8 – Feb 13
 - **Warmup:** Fixed-size memory pool / arena allocator without heap calls
-- **AI Build:**
-  - [ ] Run Phase 1 EKF + Phase 3 TensorRT perception closed-loop on sim streams
-- **Weekend Sprint (Sat Feb 13):**
-  - [ ] Automated ATE/RPE drift (e.g. `evo`) & perception recall under degraded lighting
-- **Done when:** one script reproduces the ATE/RPE + recall report from a sim run.
+- **Tasks: AI Build:** run `ekf_core` + Phase 3 perception closed-loop on sim streams
+- **Tasks: Weekend Sprint (Sat Feb 13):** automated ATE/RPE (e.g. `evo`) and perception recall under degraded lighting
+- **Deliverables:**
+  - [ ] **W10-D1** Closed-loop runner (EKF + TensorRT perception on sim data). *Where:* `sim2real-eval/apps/`
+  - [ ] **W10-D2** One-command evaluation report: ATE/RPE + recall at ≥ 2 lighting levels. *Where:* `scripts/evaluate.sh` → `docs/report.md`
+- **Done when:** running W10-D2 on a fresh sequence regenerates the report end-to-end.
 
 ### W11 · Feb 15 – Feb 20
 - **Warmup:** 30-min timed CoderPad-style C++17/Eigen problems
-- **AI Build:**
-  - [ ] Train nerfstudio `gsplat` 3D Gaussian Splatting on recorded scenes
-- **Weekend Sprint (Sat Feb 20):**
-  - [ ] Novel-view fly-through render; log PSNR/SSIM Sim-to-Real metrics
-  - [ ] **Phase 4 exit artifact:** fly-through video + ATE/RPE report in README
-- **Done when:** PSNR/SSIM reported on held-out views.
+- **Tasks: AI Build:** train nerfstudio `gsplat` 3D Gaussian Splatting on recorded scenes
+- **Tasks: Weekend Sprint (Sat Feb 20):** novel-view fly-through; PSNR/SSIM; phase write-up
+- **Deliverables:**
+  - [ ] **W11-D1** Reproducible 3DGS training config + command. *Where:* `sim2real-eval/splat/`
+  - [ ] **W11-D2** PSNR/SSIM on held-out views. *Where:* `README.md` → `## Results`
+  - [ ] **W11-D3** Fly-through video (GIF preview in repo, full video as release asset). *Where:* `docs/media/flythrough.gif`
+  - [ ] **Phase 4 exit:** ATE/RPE report + fly-through in README; tag **`v0.1.0`**
+- **Done when:** PSNR/SSIM reported on views excluded from training.
 
 ## Phase 5 — Deep Learning & Neural Networks
 
-**Compute:** cloud GPU. **Python env:** pinned via `uv` or conda lockfile + NGC PyTorch container so training and TensorRT export share one CUDA version. Long runs launch at the end of a block and are checked at the next one; set the auto-shutdown to fire after the run finishes.
+**Repo:** `vision-training` · **Exit tag:** `v0.1.0` · **Compute:** `g6.xlarge` (on-demand interactive, spot overnight). **Python env:** pinned via `uv` or conda lockfile + NGC PyTorch container so training and TensorRT export share one CUDA version. Long runs launch at the end of a block and are checked at the next one. **Buffer:** if behind, W14 drops the auto-labeling sprint (W14-D2).
 
 ### W12 · Feb 22 – Feb 27 — PyTorch Foundations
 - **Warmup:** NumPy forward/backward pass for 2-layer MLP & 2D conv from scratch
-- **AI Build:**
-  - [ ] Reproducible PyTorch training harness (DataLoader, AMP, seeding, W&B/TensorBoard)
-- **Weekend Sprint (Sat Feb 27):**
-  - [ ] Train multi-task vision backbone (ResNet/ConvNeXt) on KITTI/nuScenes
-  - [ ] Decide Jetson yes/no for W15
-- **Done when:** two runs with the same seed give matching metrics (within tolerance).
+- **Tasks: AI Build:** reproducible training harness (DataLoader, AMP, seeding, W&B/TensorBoard)
+- **Tasks: Weekend Sprint (Sat Feb 27):** train a multi-task backbone (ResNet/ConvNeXt) on KITTI/nuScenes; Jetson decision
+- **Deliverables:**
+  - [ ] **W12-D1** Training harness with config files and resume-from-checkpoint (spot-safe). *Where:* `vision-training/train/`
+  - [ ] **W12-D2** Trained backbone checkpoint + metrics. *Where:* `/data/checkpoints/`, metrics in `README.md`
+  - [ ] **W12-D3** Jetson yes/no recorded. *Where:* Open Decisions table
+- **Done when:** two runs with the same seed match within a stated tolerance; a spot interruption resumes cleanly.
 
 ### W13 · Mar 1 – Mar 6 — Vision Transformers & Attention
 - **Warmup:** Scaled dot-product & multi-head self-attention in pure NumPy
-- **AI Build:**
-  - [ ] Fine-tune a ViT (DINOv2 / Swin) for segmentation or depth
-- **Weekend Sprint (Sat Mar 6):**
-  - [ ] Visualize patch embeddings & attention maps on driving/robotics scenes
-- **Done when:** fine-tuned model beats frozen-backbone baseline on a held-out split.
+- **Tasks: AI Build:** fine-tune a ViT (DINOv2 / Swin) for segmentation or depth
+- **Tasks: Weekend Sprint (Sat Mar 6):** visualize patch embeddings & attention maps
+- **Deliverables:**
+  - [ ] **W13-D1** Fine-tuned ViT + comparison vs frozen-backbone baseline. *Where:* `README.md` → `## Results`
+  - [ ] **W13-D2** Attention-map and embedding figures (≥ 3 scenes). *Where:* `docs/media/attention_*.png`
+- **Done when:** fine-tuned model beats the frozen baseline on a held-out split.
 
 ### W14 · Mar 8 – Mar 13 — 3D Perception & Multimodal VLMs
 - **Warmup:** Rotated 3D box IoU, AP curve, Hungarian matching
-- **AI Build:**
-  - [ ] Train/fine-tune 3D detector (BEV / PointPillars) **or** LoRA-adapt a VLM (pick one by Mar 8)
-- **Weekend Sprint (Sat Mar 13):**
-  - [ ] Foundation-model auto-labeling pipeline for ground truth
-- **Done when:** auto-labels evaluated against W5 GT exporter labels (precision/recall).
+- **Tasks: AI Build:** train/fine-tune a 3D detector (BEV / PointPillars) **or** LoRA-adapt a VLM (pick by Mar 8)
+- **Tasks: Weekend Sprint (Sat Mar 13):** foundation-model auto-labeling pipeline
+- **Deliverables:**
+  - [ ] **W14-D1** Chosen model trained with eval metrics (3D AP or VLM task metric). *Where:* `README.md` → `## Results`
+  - [ ] **W14-D2** Auto-labeling pipeline scored against W5-D1 labels (precision/recall). *Where:* `vision-training/autolabel/` *(cut first if behind)*
+- **Done when:** W14-D1 metrics reported on a held-out split; W14-D2 precision/recall reported or explicitly cut.
 
 ### W15 · Mar 15 – Mar 20 — Training → TensorRT Pipeline
 - **Warmup:** PyTorch broadcasting, `einsum` & shape-bug drills
-- **AI Build:**
-  - [ ] Export newly trained PyTorch model through the Phase 3 TensorRT C++ engine
-- **Weekend Sprint (Sat Mar 20):**
-  - [ ] Benchmark end-to-end training→edge accuracy & p99 latency (cloud GPU, plus Jetson if chosen)
-  - [ ] **Phase 5 exit artifact:** training→engine table + attention-map figures in README
-  - [ ] **Tear down cloud:** snapshot what's needed, delete instances & volumes
-- **Done when:** accuracy drop PyTorch → TensorRT FP16 is quantified; cloud billing is at $0/day.
+- **Tasks: AI Build:** export the newly trained model through the Phase 3 TensorRT C++ wrapper
+- **Tasks: Weekend Sprint (Sat Mar 20):** end-to-end accuracy & latency benchmark; phase write-up; cloud teardown
+- **Deliverables:**
+  - [ ] **W15-D1** Export pipeline: checkpoint → ONNX → TRT engine → `trt-perception` wrapper. *Where:* `vision-training/export/`
+  - [ ] **W15-D2** Table: PyTorch vs TRT FP16 (vs INT8) accuracy and p50/p99 on `g6.xlarge` (+ Jetson if chosen). *Where:* `README.md` → `## Benchmarks`
+  - [ ] **W15-D3** Cloud teardown: needed artifacts copied off, instances terminated, EBS volume deleted, AWS bill trending to $0/day. *Where:* Token Log "Notes"
+  - [ ] **Phase 5 exit:** tag **`v0.1.0`**
+- **Done when:** accuracy drop PyTorch → TRT FP16 is quantified; AWS Cost Explorer shows no running resources.
 
 ## Launch
 
 ### W16 · Mar 22 – Mar 27 — Resume, Portfolio & Mock Loops
 - **Warmup:** Full 45-min timed mock screens (C++ geometry + PyTorch/NumPy tensor bugs)
-- **AI Build:**
-  - [ ] Polish all GitHub READMEs (artifacts already exist from each phase exit)
-  - [ ] Overhaul resume keywords
-- **Weekend Sprint (Sat Mar 27):**
-  - [ ] Finalize 15-min architecture presentation deck
-  - [ ] Apply to 10–15 remote reqs
+- **Tasks: AI Build:** polish all five READMEs (deliverables already exist); overhaul resume keywords
+- **Tasks: Weekend Sprint (Sat Mar 27):** finalize presentation; submit applications
+- **Deliverables:**
+  - [ ] **W16-D1** Each of the 5 repos has: one-paragraph summary, hero GIF/figure, Benchmarks/Results table, build instructions, tagged release. *Where:* each repo's `README.md`
+  - [ ] **W16-D2** Updated resume (PDF) with a bullet and link per phase. *Where:* outside repos (personal docs)
+  - [ ] **W16-D3** 15-min architecture deck covering the end-to-end pipeline (EKF → calibration → TRT → sim → training). *Where:* outside repos
+  - [ ] **W16-D4** 10–15 applications submitted, tracked with date, company, role and link. *Where:* personal tracker
+- **Done when:** all four W16 deliverables exist and at least one full mock loop is completed.
 
 ---
 
@@ -325,10 +386,10 @@ Phases 2–4 consume `ekf_core`. Recommended: **separate repo per phase**, consu
 | Upgrade to Max if sprints keep hitting the 5h cap | End of W2 | Stay on Pro; drop sprints to 2 agents |
 | ~~Cloud provider & GPU type~~ | ✅ Decided Dec 7 | **AWS EC2 G6 (L4), us-east-1**: see Environments & Compute |
 | ~~Cloud budget cap~~ | ✅ Decided Dec 7 | **$200 total** via AWS Budgets alerts |
-| Repo topology | W2 Sprint | Separate repos + FetchContent |
+| Repo topology & names (W2-D6) | W2 Sprint | Separate repos + FetchContent, names as in *Deliverables at a Glance* |
 | Phase 3 model (detector vs depth) | W6 | YOLO-class detector |
 | W14 track (3D detector vs VLM LoRA) | Mar 8 | 3D detector (PointPillars) |
-| Jetson for edge benchmark | W12 Sprint | No (cloud-only numbers) |
+| Jetson for edge benchmark (W12-D3) | W12 Sprint | No (cloud-only numbers) |
 
 ---
 
