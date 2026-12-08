@@ -3,6 +3,8 @@
 ## Project Context
 `ekf-fusion-engine` is a deterministic, framework-agnostic C++17 Error-State Extended Kalman Filter (ESKF) library (`ekf_core`) fusing 200 Hz IMU measurements with asynchronous 6-DoF visual pose updates.
 
+The 16-week development schedule lives in [ROADMAP.md](ROADMAP.md). Check the current week's deliverables there before scoping work.
+
 ## Build & Verification Commands
 Always run builds and tests inside the Ubuntu 22.04 DevContainer (`docker/Dockerfile` target `dev`).
 
