@@ -1,3 +1,0 @@
-1:StateEstimatorTest.ConvergesOnSyntheticConstantVelocityTrajectory
-2:StateEstimatorTest.RejectsOutOfOrderTimestampsWithoutMutatingState
-3:StateEstimatorTest.RejectsNonFiniteMeasurementsWithoutMutatingState

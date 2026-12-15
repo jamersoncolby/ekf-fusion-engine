@@ -1,5 +1,0 @@
-if(EXISTS "/workspace/build/test_ekf[1]_tests.cmake")
-  include("/workspace/build/test_ekf[1]_tests.cmake")
-else()
-  add_test(test_ekf_NOT_BUILT test_ekf_NOT_BUILT)
-endif()
