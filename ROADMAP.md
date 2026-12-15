@@ -42,6 +42,109 @@ Repo names are defaults until the W2 repo-topology decision (see Open Decisions)
 
 ---
 
+## System Architecture (Final Product)
+
+How the five repos fit together once all phases ship. Solid arrows = data flow; dotted arrows = library/API dependency (e.g. `ekf_core` consumed via `FetchContent`). Node labels reference the deliverable IDs that produce them.
+
+```mermaid
+flowchart TB
+    subgraph DATA["Datasets and Inputs"]
+        EUROC[("EuRoC MAV<br/>200 Hz IMU + GT poses")]
+        KITTI[("KITTI raw<br/>LiDAR + camera + OXTS IMU")]
+        NUSC[("nuScenes mini<br/>3D boxes")]
+        COCO[("COCO / KITTI object<br/>+ INT8 calibration set")]
+    end
+
+    subgraph P1["Phase 1 · ekf-fusion-engine · v0.2.0"]
+        CLI["ekf_cli<br/>EuRoC CSV replay<br/>W1-D3"]
+        CORE["ekf_core ESKF<br/>Predict / UpdateVision<br/>Status returns, zero-alloc<br/>W1-D1"]
+        INTERP["SE(3) pose interpolation API<br/>W2-D2"]
+        MCAP1["MCAP export<br/>W2-D4"]
+    end
+
+    subgraph P2["Phase 2 · lidar-camera-calib"]
+        DESKEW["LiDAR motion deskew<br/>W3-D2"]
+        RANSAC["RANSAC filter +<br/>temporal offset<br/>W4-D2"]
+        EXTR["Extrinsic optimizer<br/>Sophus / GTSAM on SE(3)<br/>W4-D1"]
+        GTX["GT label exporter<br/>3D boxes to 2D JSON + overlays<br/>W5-D1"]
+    end
+
+    subgraph P3["Phase 3 · trt-perception · C++20 · L4 GPU"]
+        ONNX["ONNX export"]
+        ENG["Engine builder<br/>FP32 / FP16 / INT8<br/>W6-D3"]
+        TRT["Zero-copy TensorRT wrapper<br/>CUDA streams, pinned memory<br/>W7-D1"]
+        VOX["Live 3D voxel map<br/>back-projected depth / detections<br/>W8-D2"]
+    end
+
+    subgraph P4["Phase 4 · sim2real-eval"]
+        SIM["Isaac Lab headless sim<br/>stereo + IMU, domain randomization<br/>W9-D1"]
+        GEN["Sequence generator<br/>EuRoC-format + exact GT<br/>W9-D2"]
+        LOOP["Closed-loop runner<br/>EKF + TRT perception<br/>W10-D1"]
+        EVAL["evaluate.sh<br/>ATE/RPE + recall report<br/>W10-D2"]
+        SPLAT["3D Gaussian Splatting<br/>PSNR/SSIM + fly-through<br/>W11"]
+    end
+
+    subgraph P5["Phase 5 · vision-training"]
+        HARN["Training harness<br/>AMP, seeding, spot-safe checkpoints<br/>W12-D1"]
+        MODELS["Trained models<br/>backbone · ViT · 3D detector or VLM<br/>W12-W14"]
+        AUTOL["Auto-labeling pipeline<br/>W14-D2"]
+        EXPORT["Export pipeline<br/>checkpoint to ONNX to TRT engine<br/>W15-D1"]
+    end
+
+    subgraph OUT["Portfolio Outputs"]
+        FOX["Foxglove Studio"]
+        README["READMEs<br/>Benchmarks and Results tables<br/>docs/media figures"]
+        LAUNCH["W16 launch<br/>resume · 15-min deck · applications"]
+    end
+
+    %% Phase 1
+    EUROC --> CLI
+    CLI --> CORE
+    CORE --> INTERP
+    CLI --> MCAP1 --> FOX
+
+    %% Phase 2
+    KITTI --> DESKEW
+    INTERP -. "ekf_core v0.2.0 poses" .-> DESKEW
+    DESKEW --> RANSAC --> EXTR
+    EXTR -- "T_camera_lidar" --> GTX
+    NUSC --> GTX
+
+    %% Phase 3
+    COCO --> ONNX --> ENG --> TRT
+    TRT --> VOX
+    INTERP -. "poses" .-> VOX
+
+    %% Phase 4
+    SIM --> GEN
+    GEN -- "EuRoC-format sequences" --> CLI
+    GEN --> LOOP
+    CORE -. "ekf_core" .-> LOOP
+    TRT -. "inference wrapper" .-> LOOP
+    LOOP --> EVAL
+    SIM --> SPLAT
+
+    %% Phase 5
+    KITTI --> HARN
+    NUSC --> HARN
+    HARN --> MODELS
+    MODELS --> AUTOL
+    GTX -- "reference labels" --> AUTOL
+    MODELS --> EXPORT
+    EXPORT -- "new engines" --> TRT
+
+    %% Outputs
+    CORE -- "p50/p99 latency" --> README
+    EXTR -- "convergence plot" --> README
+    TRT -- "precision vs latency table" --> README
+    EVAL --> README
+    SPLAT --> README
+    EXPORT -- "PyTorch vs TRT table" --> README
+    README --> LAUNCH
+```
+
+---
+
 ## Weekly Cadence
 
 | Block | When | Rules |
