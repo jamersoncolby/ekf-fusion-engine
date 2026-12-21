@@ -166,8 +166,15 @@ TEST_F(StateEstimatorTest, MeetsRealTimeLatencyBudget) {
   std::cout << "[ BENCHMARK ] Predict+Update Latency | p50: " << p50_ns << " ns | p95: " << p95_ns
             << " ns | p99: " << p99_ns << " ns\n";
 
-  // Assert p99 combined cycle stays well under 50 microseconds (50,000 ns)
+  // Assert p99 combined cycle stays well under 50 microseconds (50,000 ns).
+  // Only enforced in optimized builds: CMake defines NDEBUG for Release, while Debug builds
+  // (-O0, usually with ASan/UBSan) run 10-100x slower, so the timing is meaningless there.
+  // Debug builds still run all 10,000 cycles above, which exercises them under the sanitizers.
+#ifdef NDEBUG
   EXPECT_LT(p99_ns, 50000) << "p99 latency exceeded real-time budget";
+#else
+  std::cout << "[ BENCHMARK ] Budget not enforced: unoptimized (Debug) build\n";
+#endif
 }
 
 }  // namespace
