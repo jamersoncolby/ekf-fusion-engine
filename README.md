@@ -2,77 +2,160 @@
 
 A deterministic, framework-agnostic C++17 Error-State Extended Kalman Filter (ESKF) fusing high-rate IMU measurements with asynchronous 6-DoF visual pose updates. Built with reproducible Docker DevContainers, Address/Undefined Behavior Sanitizers, and automated GitHub Actions CI.
 
+![System architecture](docs/media/system_architecture.png)
+
 ## Architecture & Engineering Highlights
 - **Decoupled Core Library (`ekf_core`):** Pure C++17 / Eigen3 math engine with zero dependencies on middleware or file I/O.
 - **Numerical Stability:** Uses Cholesky (`LDLT`) solvers rather than explicit matrix inversion and enforces covariance symmetry on every update.
 - **Defensive Real-Time Guards:** Rejects out-of-order timestamps, NaN/Inf sensor packets, and ill-conditioned updates without throwing exceptions.
-- **Reproducible Tooling:** Multi-stage Ubuntu 22.04 Docker builds (`dev` vs. slim `runtime`) and automated `ASan`/`UBSan` verification on every push.
+- **Real-Data Replay:** Replays EuRoC MAV sequences against ground truth and exports MCAP for Foxglove Studio.
+- **Reproducible Tooling:** Multi-stage Ubuntu 22.04 Docker builds (`dev` vs. slim `runtime`), `ASan`/`UBSan`, `clang-format`, and `clang-tidy` on every push.
+- **Consumable Package:** Installs and exports `ekf_core::ekf_core` for `find_package` or `FetchContent` consumers.
 
 ---
 
-## Repository Structure & File Overview
+## Repository Structure
 
 ```text
 ekf-fusion-engine/
-├── .devcontainer/
-│   └── devcontainer.json
-├── .github/workflows/
-│   └── ci.yml
-├── docker/
-│   └── Dockerfile
+├── .devcontainer/devcontainer.json   # VS Code Dev Container (dev stage, ~/datasets mounted at /data)
+├── .github/workflows/ci.yml          # build+test (sanitizers), lint, benchmark, MCAP build, runtime image
+├── docker/Dockerfile                 # dev / builder / runtime stages
+├── cmake/ekf_coreConfig.cmake.in     # package config for find_package(ekf_core)
 ├── include/ekf_core/
-│   └── state_estimator.hpp
-├── src/
-│   └── state_estimator.cpp
+│   ├── state_estimator.hpp           # public API: StateEstimator, measurements, Status codes
+│   └── so3.hpp                       # rotation helpers: Skew(), ExpSO3()
+├── src/state_estimator.cpp           # filter math: Initialize, Predict, UpdateVision
 ├── apps/
-│   └── main.cpp
-├── tests/
-│   └── test_state_estimator.cpp
-├── .clang-format
-├── .clang-tidy
-├── .cursorrules
-├── CMakeLists.txt
-└── README.md
+│   ├── main.cpp                      # ekf_cli: synthetic / CSV / EuRoC replay
+│   ├── euroc.hpp, euroc.cpp          # EuRoC ASL CSV loaders + simulated vision poses
+│   └── mcap_export.hpp, .cpp         # optional MCAP writer (-DEKF_ENABLE_MCAP=ON)
+├── tests/test_state_estimator.cpp    # GoogleTest suite + latency benchmark (test_ekf)
+├── scripts/fetch_euroc.sh            # unpack a downloaded EuRoC zip into ~/datasets/euroc
+├── docs/                             # phase guides, architecture diagram
+├── .clang-format, .clang-tidy
+├── AGENTS.md                         # rules for AI coding agents working in this repo
+├── ROADMAP.md                        # 16-week development schedule
+└── CMakeLists.txt
 ```
 
-### 1. Core Estimation Library
-* **`include/ekf_core/state_estimator.hpp`** — The public C++17 API contract defining the `StateEstimator` class, sensor measurement structs (`ImuMeasurement`, `VisionPoseMeasurement`), and non-throwing `Status` return codes. Kept strictly free of ROS, file I/O, or third-party middleware headers.
-* **`src/state_estimator.cpp`** — Your core filter math implementation (`Initialize`, `Predict`, `UpdateVision`) using Eigen3 `.ldlt()` solvers and zero dynamic heap allocations in real-time callbacks.
+### Core library (`ekf_core`)
+- **`state_estimator.hpp`**: the API. It defines `StateEstimator`, `ImuMeasurement`, `VisionPoseMeasurement` and the non-throwing `Status` return codes (`kOk`, `kOutOfOrderTimestamp`, `kInvalidMeasurement`, `kNumericalInstability`).
+- **State vector (9):** `[p_world (3), v_world (3), rotation vector (3)]`, with `q_world_body = ExpSO3(x.segment<3>(6))`.
+- **`state_estimator.cpp`**:
+  - Predict: `P = F P Fᵀ + Q`.
+  - Update: `K` solved with `.ldlt()`, then a Joseph-form covariance update and a symmetrize step.
+  - `Predict()` and `UpdateVision()` do no heap allocation.
 
-### 2. Applications & Testing
-* **`apps/main.cpp`** — A standalone CLI binary (`ekf_cli`) that runs deterministic log replay from CSV sensor records (or generates a synthetic trajectory) and outputs `estimated_trajectory.csv` with position, velocity, and covariance trace metrics.
-* **`tests/test_state_estimator.cpp`** — A GoogleTest suite (`test_ekf`) verifying nominal trajectory convergence, covariance positive-definiteness via `LDLT`, out-of-order timestamp rejection, NaN/Inf guards, and real-time `p50`/`p95`/`p99` nanosecond latency budgets.
-
-### 3. Build System & Containers
-* **`CMakeLists.txt`** — Target-based CMake (`3.20+`) configuration separating the static `ekf_core` math library from the `ekf_cli` executable and `test_ekf` test runner. Enforces `-Wall -Wextra -Wpedantic -Werror` and toggles `ASan`/`UBSan` sanitizers in Debug builds.
-* **`docker/Dockerfile`** — A three-stage Ubuntu 22.04 Dockerfile:
-  * `dev`: Full development container with `clangd`, `clang-tidy`, `gdb`, Eigen3, and GoogleTest running as a non-root user (`devuser`).
-  * `builder`: Compiles optimized Release binaries (`-O3 -march=native`).
-  * `runtime`: Slim production deployment image containing only `libstdc++6` and the compiled `ekf_cli` binary.
-* **`.devcontainer/devcontainer.json`** — Connects Cursor or VS Code directly inside the `dev` Docker stage with pre-configured `clangd` indexing and Ninja CMake integration.
-
-### 4. CI/CD & Code Quality Standards
-* **`.github/workflows/ci.yml`** — GitHub Actions pipeline that triggers on every push or pull request to `main`, compiling in Debug mode with memory sanitizers, running `ctest`, and verifying that the slim `runtime` Docker image builds cleanly.
-* **`.clang-format`** — Enforces Google C++ formatting rules (2-space indentation, 100-column limit, left-aligned pointers) automatically on save.
-* **`.clang-tidy`** — Static analyzer configuration catching bug-prone patterns, performance bottlenecks, and C++ Core Guidelines violations.
-* **`.cursorrules`** — Project-level AI context instructing Cursor to adhere to C++17 RAII, zero-allocation hot paths, numerical stability best practices, and explicit coordinate frame naming.
+### Replay app (`ekf_cli`)
+- Merges IMU and vision events in time order and feeds them to the filter.
+- Writes `estimated_trajectory.csv` with the estimate, the position covariance trace, and ground truth when it is available.
+- Prints rejection counts per `Status` and, for EuRoC, the position RMSE.
 
 ---
 
-## Real-Time Latency Benchmarks
-Measured over 10,000 combined `Predict()` + `UpdateVision()` cycles (`-O3 -march=native`):
-- **p50 Latency:** `<REPLACE_WITH_YOUR_P50>` ns
-- **p95 Latency:** `<REPLACE_WITH_YOUR_P95>` ns
-- **p99 Latency:** `<REPLACE_WITH_YOUR_P99>` ns
+## Quick Start
 
-## Quick Start (Docker)
+### Option A: VS Code Dev Container (day-to-day development)
+1. Install Docker Desktop and the VS Code **Dev Containers** extension.
+2. Open this folder in VS Code and run **Dev Containers: Reopen in Container**. After changing `.devcontainer/` or `docker/`, run **Rebuild Container** instead.
+3. In the container terminal (`/workspace` is this repo; `/data` is `~/datasets` on the host):
+
 ```bash
-# 1. Build and run unit tests + latency benchmark
-docker build -f docker/Dockerfile --target dev -t ekf-dev .
-docker run --rm ekf-dev bash -c "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build && ./build/test_ekf"
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_SANITIZERS=ON
+cmake --build build
+ctest --test-dir build --output-on-failure
+./build/ekf_cli                        # 1 s synthetic replay -> estimated_trajectory.csv
+```
 
-# 2. Build slim production runtime image and run deterministic replay
+### Option B: plain Docker (no VS Code)
+```bash
+docker build -f docker/Dockerfile --target dev -t ekf-dev .
+docker run --rm -it -v "$PWD":/workspace -v "$HOME/datasets":/data ekf-dev \
+  bash -c "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build && ./build/test_ekf"
+
+# Slim runtime image: compiles inside the builder stage, ships only the binary
 docker build -f docker/Dockerfile --target runtime -t ekf-runtime .
 docker run --rm ekf-runtime
 ```
 
+> The `dev` image holds only the toolchain. The source comes from the `-v "$PWD":/workspace` mount.
+
+---
+
+## EuRoC Replay
+
+1. Download a sequence in ASL format (e.g. `MH_01_easy.zip`) from the [EuRoC MAV dataset page](https://projects.asl.ethz.ch/datasets/euroc-mav/).
+2. Unpack it on the host:
+   ```bash
+   scripts/fetch_euroc.sh ~/Downloads/MH_01_easy.zip     # -> ~/datasets/euroc/MH_01_easy/mav0
+   ```
+3. Replay it inside the container:
+   ```bash
+   ./build/ekf_cli --euroc /data/euroc/MH_01_easy --out mh01.csv
+   ```
+
+The vision updates are **simulated** from ground truth, by default at 20 Hz with σ = 2 cm (`--vision-rate`, `--vision-sigma`, `--seed`). That lets the filter be checked against ground truth before a real visual front-end exists.
+
+The filter has no IMU-bias states yet. By default the replay subtracts the ground-truth initial biases; use `--no-bias-comp` to see the raw drift.
+
+## Foxglove Visualization (MCAP)
+
+```bash
+cmake -B build-mcap -G Ninja -DCMAKE_BUILD_TYPE=Release -DEKF_ENABLE_MCAP=ON
+cmake --build build-mcap
+./build-mcap/ekf_cli --euroc /data/euroc/MH_01_easy --mcap mh01.mcap
+```
+
+Open `mh01.mcap` in [Foxglove](https://foxglove.dev) and add a 3D panel. It holds three `foxglove.PoseInFrame` topics, all in frame `world`:
+- `/ekf/pose`
+- `/groundtruth/pose`
+- `/vision/measurement`
+
+The MCAP headers are fetched at configure time, so the first configure needs network access.
+
+---
+
+## Real-Time Latency Benchmarks
+
+The benchmark runs 10,000 combined `Predict()` + `UpdateVision()` cycles in a Release build (`-O3 -march=native`). The CI job publishes informational numbers; the table below records local runs.
+
+| Host | Build | Data | p50 (ns) | p95 (ns) | p99 (ns) |
+|------|-------|------|---------:|---------:|---------:|
+| _TBD_ | Release | synthetic | _TBD_ | _TBD_ | _TBD_ |
+
+```bash
+cmake -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build-release
+./build-release/test_ekf --gtest_filter='*Latency*'
+```
+
+---
+
+## Using `ekf_core` from Another CMake Project
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(ekf_core
+  GIT_REPOSITORY https://github.com/<you>/ekf-fusion-engine.git
+  GIT_TAG        v0.2.0)
+FetchContent_MakeAvailable(ekf_core)   # only the library is built (no CLI/tests)
+
+target_link_libraries(my_node PRIVATE ekf_core::ekf_core)
+```
+
+Alternatively, run `cmake --install build --prefix <dir>` and then use `find_package(ekf_core 0.2 REQUIRED)`.
+
+---
+
+## Code Quality
+
+```bash
+clang-format -i include/ekf_core/*.hpp src/*.cpp apps/*.hpp apps/*.cpp tests/*.cpp
+clang-tidy -p build src/*.cpp apps/*.cpp
+```
+
+CI fails on any formatting difference or `clang-tidy` warning.
+
+## Acknowledgements
+
+The EuRoC MAV dataset is described in: M. Burri, J. Nikolic, P. Gohl, T. Schneider, J. Rehder, S. Omari, M. Achtelik and R. Siegwart, "The EuRoC micro aerial vehicle datasets," *International Journal of Robotics Research*, 2016.

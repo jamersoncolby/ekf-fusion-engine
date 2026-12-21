@@ -97,6 +97,11 @@ An error-state filter keeps:
 - a **nominal state**: `p_world`, `v_world`, and orientation as a quaternion → add `Eigen::Quaterniond q_world_body_`
 - an **error-state covariance** `P_` (9×9) over δp, δv, δθ
 
+**State-vector contract (`ekf_cli` depends on this):** `StateVec` slots `[6..8]` hold the orientation as a **rotation vector** (axis × angle, the log of `q_world_body`).
+- `Initialize()` must set `q_world_body_ = ExpSO3(initial_state.segment<3>(6))`.
+- After every `Predict()`/`UpdateVision()`, write the current orientation back into `x_.segment<3>(6)` (e.g. `Eigen::AngleAxisd aa(q_world_body_); x_.segment<3>(6) = aa.angle() * aa.axis();`), so `state()` always means the same thing.
+- MATLAB analogy: `rotvec` ↔ `quat` conversion, like `rotvec(quaternion(...))`.
+
 Also add a small `NoiseParams` struct (accel noise σ, gyro noise σ, gravity). IMU bias states (15-D error state) are a later upgrade, not W1.
 
 ### Public functions
@@ -167,6 +172,9 @@ Symmetrize()
 | `RunReplay(events, estimator)` | IMU → `Predict`, vision → `UpdateVision`; count rejected statuses | W1-D3 |
 | `WriteTrajectoryCsv(path)` | Estimated trajectory alongside ground truth | W1-D3 |
 | `WriteMcap(path)` | Export for Foxglove | W2-D4 |
+
+> **Status (Dec 21):** These are already written as plumbing in `apps/euroc.hpp/.cpp`, `apps/mcap_export.hpp/.cpp` and `apps/main.cpp` (merge, replay, CSV, MCAP, RMSE). Read them to study the code; you don't need to write them.
+> Usage: `./build/ekf_cli --euroc /data/euroc/MH_01_easy [--mcap out.mcap]`.
 
 Initialize the filter from the **first ground-truth pose**. Starting level and at rest makes it diverge immediately.
 

@@ -24,8 +24,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ARG USERNAME=devuser
 ARG USER_UID=1000
 ARG USER_GID=$USER_UID
+# Also pre-create /workspace owned by devuser (WORKDIR alone would make it root-owned,
+# and the builder stage could not write build/ there).
 RUN groupadd --gid $USER_GID $USERNAME \
-    && useradd --uid $USER_UID --gid $USER_GID -m $USERNAME -s /bin/bash
+    && useradd --uid $USER_UID --gid $USER_GID -m $USERNAME -s /bin/bash \
+    && mkdir -p /workspace && chown $USERNAME:$USERNAME /workspace
 
 USER $USERNAME
 WORKDIR /workspace
@@ -34,6 +37,9 @@ WORKDIR /workspace
 # Stage 2: Production Builder (Compiles Binary)
 # ==========================================
 FROM dev AS builder
+# ARG values do not carry across stages, so USERNAME must be re-declared here
+# (otherwise --chown expands to ":" and the COPY fails).
+ARG USERNAME=devuser
 COPY --chown=$USERNAME:$USERNAME . /workspace
 RUN cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
     && cmake --build build

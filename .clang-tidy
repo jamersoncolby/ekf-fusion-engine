@@ -1,7 +1,22 @@
-BasedOnStyle: Google
-IndentWidth: 2
-ColumnLimit: 100
-DerivePointerAlignment: false
-PointerAlignment: Left
-SortIncludes: CaseSensitive
-
+# clang-tidy configuration (static analysis). Formatting rules live in .clang-format.
+# CI runs: clang-tidy -p build src/*.cpp apps/*.cpp  -> any warning fails the build.
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-exception-escape,
+  clang-analyzer-*,
+  performance-*,
+  modernize-use-nullptr,
+  modernize-use-override,
+  modernize-use-emplace,
+  modernize-use-using,
+  modernize-use-equals-default,
+  modernize-use-equals-delete,
+  readability-container-size-empty,
+  readability-redundant-string-cstr,
+  readability-make-member-function-const
+WarningsAsErrors: '*'
+# Only report problems in this project's headers (not Eigen / GoogleTest / mcap).
+HeaderFilterRegex: '(include/ekf_core|apps)/.*\.hpp$'
+FormatStyle: file

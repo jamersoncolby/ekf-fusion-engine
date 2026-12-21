@@ -15,7 +15,9 @@ Always run builds and tests inside the Ubuntu 22.04 DevContainer (`docker/Docker
 - **Run Release Latency Benchmark:**
   `cmake -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build-release && ./build-release/test_ekf`
 - **Format C++ Files:**
-  `clang-format -i include/ekf_core/*.hpp src/*.cpp apps/*.cpp tests/*.cpp`
+  `clang-format -i include/ekf_core/*.hpp src/*.cpp apps/*.hpp apps/*.cpp tests/*.cpp`
+- **Static Analysis (same check as CI):**
+  `clang-tidy -p build src/*.cpp apps/*.cpp`
 
 ## Architecture Boundaries
 - **Pure Math Core (`include/ekf_core/`, `src/`):** Keep `ekf_core` strictly free of ROS 2, file I/O, or visualization dependencies. All middleware and log-parsing logic belongs in `apps/`.

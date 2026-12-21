@@ -2,41 +2,124 @@ name: C++17 Build & Sanitizer CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
+    tags: ["v*"]
   pull_request:
-    branches: [ main ]
+    branches: [main]
+
+# Packages every Ubuntu-container job needs (mirrors the `dev` stage of docker/Dockerfile).
+env:
+  APT_PACKAGES: >-
+    build-essential cmake ninja-build git ca-certificates libeigen3-dev libgtest-dev
 
 jobs:
+  # 1. Debug build with AddressSanitizer + UndefinedBehaviorSanitizer, then all unit tests.
   build-and-test:
     runs-on: ubuntu-22.04
     container:
       image: ubuntu:22.04
-
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Install Dependencies
+      - name: Install dependencies
         run: |
-          apt-get update && apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build libeigen3-dev libgtest-dev clang-format
+          apt-get update
+          apt-get install -y --no-install-recommends $APT_PACKAGES
 
-      - name: Configure & Build (Debug + ASan/UBSan)
+      - name: Configure & build (Debug + ASan/UBSan)
         run: |
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_SANITIZERS=ON
           cmake --build build
 
-      - name: Run GoogleTest Suite
-        run: |
-          ctest --test-dir build --output-on-failure
+      - name: Run GoogleTest suite
+        run: ctest --test-dir build --output-on-failure
 
+  # 2. Formatting and static analysis (same commands as AGENTS.md).
+  lint:
+    runs-on: ubuntu-22.04
+    container:
+      image: ubuntu:22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends $APT_PACKAGES clang-format clang-tidy
+
+      - name: clang-format (check only)
+        run: |
+          find include src apps tests \( -name '*.hpp' -o -name '*.cpp' \) -print0 \
+            | xargs -0 clang-format --dry-run --Werror
+
+      - name: clang-tidy
+        run: |
+          # No sanitizers: clang-tidy only needs compile_commands.json.
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          clang-tidy -p build --quiet src/*.cpp apps/*.cpp
+
+  # 3. Release latency benchmark. Informational only: shared CI runners are noisy,
+  #    so the official numbers in README.md come from a local run.
+  benchmark:
+    runs-on: ubuntu-22.04
+    continue-on-error: true
+    container:
+      image: ubuntu:22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends $APT_PACKAGES
+
+      - name: Build (Release)
+        run: |
+          cmake -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-release
+
+      - name: Run latency benchmark
+        run: |
+          ./build-release/test_ekf --gtest_filter='*Latency*' | tee benchmark.txt
+          {
+            echo "### Latency benchmark (GitHub-hosted runner, informational)"
+            echo '```'
+            cat benchmark.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # 4. Optional MCAP exporter (fetches foxglove/mcap headers at configure time).
+  mcap-build:
+    runs-on: ubuntu-22.04
+    container:
+      image: ubuntu:22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends $APT_PACKAGES
+
+      - name: Configure & build with -DEKF_ENABLE_MCAP=ON
+        run: |
+          cmake -B build-mcap -G Ninja -DCMAKE_BUILD_TYPE=Release -DEKF_ENABLE_MCAP=ON -DBUILD_TESTING=OFF
+          cmake --build build-mcap
+
+      - name: Smoke test (synthetic replay -> MCAP)
+        run: |
+          ./build-mcap/ekf_cli --out ci_trajectory.csv --mcap ci_trajectory.mcap
+          test -s ci_trajectory.csv
+          test -s ci_trajectory.mcap
+
+  # 5. The slim runtime image builds and runs.
   docker-runtime-check:
     runs-on: ubuntu-22.04
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Verify Multi-Stage Production Docker Build
-        run: |
-          docker build -f docker/Dockerfile --target runtime -t ekf-fusion-runtime:ci .
+      - name: Build runtime image
+        run: docker build -f docker/Dockerfile --target runtime -t ekf-fusion-runtime:ci .
 
+      - name: Run synthetic replay in the runtime image
+        run: docker run --rm ekf-fusion-runtime:ci
