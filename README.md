@@ -35,6 +35,7 @@ ekf-fusion-engine/
 ├── docs/                             # phase guides, architecture diagram
 ├── .clang-format, .clang-tidy
 ├── AGENTS.md                         # rules for AI coding agents working in this repo
+├── TECHNICALDOCUMENT.md              # full design, maths, interfaces, decisions, results
 ├── ROADMAP.md                        # 16-week development schedule
 └── CMakeLists.txt
 ```

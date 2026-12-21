@@ -6,3 +6,6 @@ build-*/
 # Replay outputs (regenerate with ekf_cli)
 estimated_trajectory*.csv
 *.mcap
+
+# Replay outputs written to the repo root (e.g. mh01.csv)
+/*.csv

@@ -2,6 +2,18 @@
 
 Companion to [ROADMAP.md](../ROADMAP.md) Phase 1 (W1–W2). Written for someone coming from MATLAB/Simulink and re-learning C++.
 
+> **Where we left off (Mon Dec 21, 2026):** the ESKF is written and passes 4/4 tests; CI is green (5 jobs); EuRoC MH_01 replays at 4.73 cm RMSE; AWS quotas are requested.
+> **Next session**, in order:
+> 1. Foxglove screenshot (W2-D4).
+> 2. README benchmark row (W1-D4).
+> 3. `isPositive()` guard + instability test (W2-D1).
+> 4. `PoseHistory` (W2-D2).
+> 5. Topology decision (W2-D6).
+> 6. Tag `v0.2.0` (W2-D5).
+> 7. Then the deep-study session.
+>
+> Full detail: [TECHNICALDOCUMENT.md §17](../TECHNICALDOCUMENT.md#17-status-and-next-steps).
+
 Phase 1 = **one small C++ library (`ekf_core`)** + **one command-line app (`ekf_cli`)** that feeds it recorded data. Everything else (Docker, CMake, CI, tests) is plumbing around those two.
 
 ---
@@ -24,40 +36,40 @@ Phase 1 = **one small C++ library (`ekf_core`)** + **one command-line app (`ekf_
 5. Everything else
 
 ### Mon Dec 14 · 7:00–7:30 PM (30 min): Get into the container
-- [ ] Set `"cmake.configureOnOpen": false` in `.devcontainer/devcontainer.json` (so builds only happen when you say)
-- [ ] Command Palette → **Dev Containers: Reopen in Container**. First image build takes ~5–10 min
-- [ ] In the container's terminal: `g++ --version` and `cmake --version` print versions (proves the toolchain works)
-- [ ] Commit the current work (ROADMAP, guide, diagram, rebuilt `main.cpp` + tests)
+- [x] Set `"cmake.configureOnOpen": false` in `.devcontainer/devcontainer.json` (so builds only happen when you say)
+- [x] Command Palette → **Dev Containers: Reopen in Container**. First image build takes ~5–10 min
+- [x] In the container's terminal: `g++ --version` and `cmake --version` print versions (proves the toolchain works)
+- [x] Commit the current work (ROADMAP, guide, diagram, rebuilt `main.cpp` + tests)
 
 ### Tue Dec 15 · 6:00–8:00 PM (2 h): First build + `Predict()`
-- [ ] **You:** stub `src/state_estimator.cpp`: `Initialize` stores its inputs; `Predict`/`UpdateVision` just `return Status::kOk;`
-- [ ] First build: `cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_SANITIZERS=ON && cmake --build build`
-- [ ] `ctest --test-dir build --output-on-failure` runs; the convergence test fails, *which is expected*. Practice reading the output
-- [ ] **You:** add `q_world_body_` (`Eigen::Quaterniond`) and a `NoiseParams` struct to the header
-- [ ] **You:** write `Skew()` and `ExpSO3()`
-- [ ] **You:** write `Predict()` (nominal propagation, then `F`, `Q`, `P = F P Fᵀ + Q`)
+- [x] **You:** stub `src/state_estimator.cpp`: `Initialize` stores its inputs; `Predict`/`UpdateVision` just `return Status::kOk;`
+- [x] First build: `cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_SANITIZERS=ON && cmake --build build`
+- [x] `ctest --test-dir build --output-on-failure` runs; the convergence test fails, *which is expected*. Practice reading the output
+- [x] **You:** add `q_world_body_` (`Eigen::Quaterniond`) and a `NoiseParams` struct to the header
+- [x] **You:** write `Skew()` and `ExpSO3()`
+- [x] **You:** write `Predict()` (nominal propagation, then `F`, `Q`, `P = F P Fᵀ + Q`)
 
 ### Wed Dec 16 · 7:00–7:30 PM (30 min): Guards
-- [ ] **You:** `IsValid()` (NaN/Inf) and `CheckTimestamp()` (Predict rejects `t <= last`; UpdateVision rejects `t < last`)
-- [ ] Tests 2 and 3 pass
+- [x] **You:** `IsValid()` (NaN/Inf) and `CheckTimestamp()` (Predict rejects `t <= last`; UpdateVision rejects `t < last`)
+- [x] Tests 2 and 3 pass
 
 ### Thu Dec 17 · 6:00–8:00 PM (2 h): `UpdateVision()` → W1-D1, W1-D2
-- [ ] **You:** `UpdateVision()`: `S`, LDLT check → `kNumericalInstability`, `K`, inject, Joseph form, symmetrize
-- [ ] All 4 tests pass under Debug + ASan/UBSan → **W1-D1** ✔
-- [ ] Push to GitHub; CI goes green → **W1-D2** ✔ (**AI** helps if CI disagrees with your container)
+- [x] **You:** `UpdateVision()`: `S`, LDLT check → `kNumericalInstability`, `K`, inject, Joseph form, symmetrize
+- [x] All 4 tests pass under Debug + ASan/UBSan → **W1-D1** ✔
+- [x] Push to GitHub; CI goes green → **W1-D2** ✔ (**AI** helps if CI disagrees with your container)
 
 ### Fri Dec 18 · 7:00–7:30 PM (30 min): Benchmark → W1-D4
-- [ ] Release build (`build-release`), run `./build-release/test_ekf`, copy the printed p50/p99
+- [x] Release build (`build-release`), run `./build-release/test_ekf`, copy the printed p50/p99
 - [ ] Add a `## Benchmarks` table to `README.md` (host = M4 Pro in `dev` container, build = Release, data = synthetic) → **W1-D4** ✔
 
 ### Sat Dec 19 · 4:00–8:00 PM (4 h): W2 deliverables (AI-assisted sprint)
 - [ ] **AI:** one test for `kNumericalInstability` → **W2-D1** ✔
 - [ ] **You + AI review:** `PoseHistory` ring buffer + `Query(t)` (lerp + slerp) + tests → **W2-D2** ✔
-- [ ] **AI:** CI fails on clang-format / clang-tidy errors → **W2-D3** ✔
-- [ ] **AI:** fix Dockerfile `builder` stage (`ARG USERNAME`) + add `.dockerignore`; `docker build --target runtime` succeeds
+- [x] **AI:** CI fails on clang-format / clang-tidy errors → **W2-D3** ✔
+- [x] **AI:** fix Dockerfile `builder` stage (`ARG USERNAME`) + add `.dockerignore`; `docker build --target runtime` succeeds
 - [ ] **AI:** CMake `install()`/`export()` so other repos can `FetchContent` `ekf_core` → push tag **`v0.2.0`** → **W2-D5** ✔
 - [ ] **You:** record the repo-topology decision in ROADMAP *Open Decisions* (5 min) → **W2-D6** ✔
-- [ ] **You (non-AI, 15 min):** AWS account, MFA, Budgets alerts, GPU quota requests → **W1-D5** ✔ (approval takes days; it's needed by Jan 9)
+- [x] **You (non-AI, 15 min):** AWS account, MFA, Budgets alerts, GPU quota requests → **W1-D5** ✔ (approval takes days; it's needed by Jan 9)
 
 ### Moved to the Phase 2 buffer (W3, Dec 21–26) unless Saturday finishes early
 - [ ] **W1-D3** EuRoC replay in `ekf_cli`: download one sequence (~1–2 GB), `LoadEurocImu`, `LoadEurocGroundTruth`, `SimulateVisionFromGroundTruth`, trajectory CSV

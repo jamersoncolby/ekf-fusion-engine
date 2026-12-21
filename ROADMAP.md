@@ -186,7 +186,7 @@ All GPU work runs on rented NVIDIA GPUs. Constraints that drove the provider cho
 3. **TensorRT engines are GPU-specific.** An engine serialized on an L4 won't load on an A10G. One GPU type is used for all Phase 3/5 benchmarks; rebuild engines from ONNX on any other GPU.
 4. **Storage persists, instances don't.** Datasets, checkpoints and engines live on a persistent volume. Stop the instance at the end of every block. A forgotten instance is the single biggest cost risk.
 
-**✅ Decision (Dec 7): AWS EC2 G6, us-east-1.**
+**✅ Decision (Dec 7): AWS EC2 G6, us-east-1.** *Update Dec 21: the AWS projects console pinned the project to **us-east-2 (Ohio)**; quotas were requested there. G6 instances and L4 GPUs are the same in both regions.*
 
 | Use | Instance | GPU | vCPU / RAM | Pricing mode |
 |---|---|---|---|---|
@@ -247,6 +247,7 @@ Both g6 sizes are the same L4 GPU, so TensorRT engines and benchmark numbers sta
 | W1 | Dec 8 | AI Build | | W1-D1, W1-D2 | | | – | |
 | W1 | Dec 10 | AI Build | | W1-D1, W1-D2 | | | – | |
 | W1 | Dec 12 | Sprint | | W1-D3 – W1-D5 | | | – | |
+| W3 | Dec 21 | Catch-up (unscheduled) | | W1-D1 – W1-D5 | | | – | ESKF predict/update + guards written; CI green (5 jobs). AWS: projects console (Builder ID + GitHub, MFA on both), $200 custom budget (25/50/75/100% actual + 100% forecast), Free plan ($100 credit; upgrade to Paid + $200 spend limit before G6). G/VT quota cases (us-east-2, 8 vCPU each, opened Dec 21): on-demand **179788969600986**, spot **179788955800416** |
 
 ---
 
@@ -291,11 +292,11 @@ Phases 2–5 consume `ekf_core`. Recommended: **separate repo per phase** (defau
   - EuRoC CSV reader in `apps/`; run the suite under sanitizers; Release latency run
   - AWS account setup (non-AI, 15 min)
 - **Deliverables:**
-  - [ ] **W1-D1** `src/state_estimator.cpp`: working ESKF implementation. *Where:* `ekf-fusion-engine/src/`
-  - [ ] **W1-D2** Green Debug+sanitizer build and `ctest` in the `dev` container and in CI. *Where:* GitHub Actions run on `main`
-  - [ ] **W1-D3** `ekf_cli` replays a EuRoC sequence from CSV and prints the estimated trajectory. *Where:* `apps/`, usage in README
+  - [x] **W1-D1** `src/state_estimator.cpp`: working ESKF implementation. *Where:* `ekf-fusion-engine/src/`
+  - [x] **W1-D2** Green Debug+sanitizer build and `ctest` in the `dev` container and in CI. *Where:* GitHub Actions run on `main`
+  - [x] **W1-D3** `ekf_cli` replays a EuRoC sequence from CSV and prints the estimated trajectory. *Where:* `apps/`, usage in README
   - [ ] **W1-D4** First p50/p99 latency row (host, build type, sequence). *Where:* `README.md` → `## Benchmarks`
-  - [ ] **W1-D5** AWS account (MFA, IAM user, Budgets alerts $50/$100/$150/$200) and G/VT quota requests (8 vCPU on-demand, 8 vCPU spot, us-east-1) submitted. *Where:* AWS console; request IDs noted in Token Log "Notes"
+  - [x] **W1-D5** AWS account (MFA, IAM user, Budgets alerts $50/$100/$150/$200) and G/VT quota requests (8 vCPU on-demand, 8 vCPU spot, us-east-1) submitted. *Where:* AWS console; request IDs noted in Token Log "Notes"
 - **Done when:** fresh clone → `cmake` + `ctest` green in container; CI green on `main`; p99 < 50,000 ns; quota requests show "Pending" or "Approved".
 
 ### W2 · Dec 14 – Dec 19
@@ -310,7 +311,7 @@ Phases 2–5 consume `ekf_core`. Recommended: **separate repo per phase** (defau
 - **Deliverables:**
   - [ ] **W2-D1** One GoogleTest case per `Status` path (`kOk`, `kOutOfOrderTimestamp`, `kInvalidMeasurement`, `kNumericalInstability`). *Where:* `tests/test_state_estimator.cpp`
   - [ ] **W2-D2** SE(3) pose interpolation API + tests. *Where:* `include/ekf_core/`, `src/`, `tests/`
-  - [ ] **W2-D3** CI fails on format, tidy or sanitizer errors. *Where:* `.github/workflows/ci.yml`
+  - [x] **W2-D3** CI fails on format, tidy or sanitizer errors. *Where:* `.github/workflows/ci.yml`
   - [ ] **W2-D4** `ekf_cli --mcap out.mcap` export + Foxglove screenshot of estimate vs ground truth. *Where:* `apps/`, `docs/media/foxglove_euroc.png`
   - [ ] **W2-D5** `ekf_core` consumable via `find_package`/`FetchContent`; tag **`v0.2.0`** pushed. *Where:* `CMakeLists.txt`, GitHub tag
   - [ ] **W2-D6** Repo-topology decision recorded. *Where:* Open Decisions table below
