@@ -59,8 +59,8 @@ enum class EventType { kImu, kVision };
 
 struct LogRecord {
   EventType type{EventType::kImu};
-  double timestamp_sec{0.0};  // seconds since replay start (what the filter sees)
-  int64_t timestamp_ns{0};    // absolute time (for MCAP / ground-truth lookup)
+  double timestamp_sec{0.0};                    // seconds since replay start (what the filter sees)
+  int64_t timestamp_ns{0};                      // absolute time (for MCAP / ground-truth lookup)
   Eigen::Vector3d v1{Eigen::Vector3d::Zero()};  // IMU: accel [m/s^2] | VIS: p_world [m]
   Eigen::Vector3d v2{Eigen::Vector3d::Zero()};  // IMU: gyro [rad/s]  | VIS: unused
 };
@@ -233,8 +233,7 @@ bool LoadEurocInput(const Options& opt, ReplayInput& in) {
 
   // The filter has no bias states yet, so optionally remove the ground-truth initial biases.
   const Eigen::Vector3d b_gyro = opt.bias_compensation ? gt0.gyro_bias : Eigen::Vector3d::Zero();
-  const Eigen::Vector3d b_accel =
-      opt.bias_compensation ? gt0.accel_bias : Eigen::Vector3d::Zero();
+  const Eigen::Vector3d b_accel = opt.bias_compensation ? gt0.accel_bias : Eigen::Vector3d::Zero();
 
   in.events.reserve(imu.size() + gt.size() / 2);
   for (const ekf_cli::EurocImuSample& s : imu) {
@@ -246,8 +245,8 @@ bool LoadEurocInput(const Options& opt, ReplayInput& in) {
     in.events.push_back({EventType::kImu, t_sec, s.t_ns, s.a_body - b_accel, s.w_body - b_gyro});
   }
 
-  const std::vector<ekf_cli::SimulatedVisionPose> vision = ekf_cli::SimulateVisionFromGroundTruth(
-      gt, opt.vision_rate_hz, opt.vision_sigma_m, opt.seed);
+  const std::vector<ekf_cli::SimulatedVisionPose> vision =
+      ekf_cli::SimulateVisionFromGroundTruth(gt, opt.vision_rate_hz, opt.vision_sigma_m, opt.seed);
   for (const ekf_cli::SimulatedVisionPose& v : vision) {
     const double t_sec = static_cast<double>(v.t_ns - in.t0_ns) * 1.0e-9;
     in.events.push_back({EventType::kVision, t_sec, v.t_ns, v.p_world, Eigen::Vector3d::Zero()});
@@ -255,10 +254,9 @@ bool LoadEurocInput(const Options& opt, ReplayInput& in) {
 
   // Time-order all events. stable_sort keeps IMU before vision when timestamps tie,
   // so the filter predicts to time t before correcting at time t.
-  std::stable_sort(in.events.begin(), in.events.end(),
-                   [](const LogRecord& a, const LogRecord& b) {
-                     return a.timestamp_ns < b.timestamp_ns;
-                   });
+  std::stable_sort(in.events.begin(), in.events.end(), [](const LogRecord& a, const LogRecord& b) {
+    return a.timestamp_ns < b.timestamp_ns;
+  });
 
   // Initial state from the first ground-truth sample.
   const Eigen::AngleAxisd aa_world_body(gt0.q_world_body);
@@ -268,7 +266,8 @@ bool LoadEurocInput(const Options& opt, ReplayInput& in) {
 
   // Initial uncertainty: ~1 cm position, ~1 cm/s velocity, ~0.01 rad attitude (1 sigma).
   in.P0 = StateEstimator::CovMat::Identity() * 1.0e-4;
-  in.vision_pos_covariance = Eigen::Matrix3d::Identity() * (opt.vision_sigma_m * opt.vision_sigma_m);
+  in.vision_pos_covariance =
+      Eigen::Matrix3d::Identity() * (opt.vision_sigma_m * opt.vision_sigma_m);
   in.ground_truth = std::move(gt);
 
   std::cout << "[INFO] EuRoC " << mav0 << ": " << imu.size() << " IMU rows, "
@@ -282,7 +281,8 @@ bool LoadEurocInput(const Options& opt, ReplayInput& in) {
 //______ (LOOKUP) GROUND TRUTH AT TIME t (linear position, slerp orientation)
 // `cursor` remembers where the last lookup ended; timestamps must be queried in order.
 bool GroundTruthAt(const std::vector<ekf_cli::EurocGroundTruth>& gt, int64_t t_ns,
-                   std::size_t& cursor, Eigen::Vector3d& p_world, Eigen::Quaterniond& q_world_body) {
+                   std::size_t& cursor, Eigen::Vector3d& p_world,
+                   Eigen::Quaterniond& q_world_body) {
   if (gt.empty() || t_ns < gt.front().t_ns || t_ns > gt.back().t_ns) {
     return false;
   }
@@ -322,8 +322,7 @@ const char* StatusName(ekf_core::Status status) {
 int main(int argc, char** argv) {
   Options opt;
   if (!ParseArgs(argc, argv, opt)) {
-    return (argc > 1 && (std::string(argv[1]) == "-h" || std::string(argv[1]) == "--help")) ? 0
-                                                                                              : 1;
+    return (argc > 1 && (std::string(argv[1]) == "-h" || std::string(argv[1]) == "--help")) ? 0 : 1;
   }
 
   //______ INPUT

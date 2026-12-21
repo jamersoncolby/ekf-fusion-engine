@@ -2,12 +2,11 @@
 
 // Exactly one .cpp in the program defines MCAP_IMPLEMENTATION (mcap is header-only).
 #define MCAP_IMPLEMENTATION
-#include <mcap/writer.hpp>
-
 #include <cstddef>
 #include <iomanip>
 #include <iostream>
 #include <map>
+#include <mcap/writer.hpp>
 #include <sstream>
 
 namespace ekf_cli {
@@ -53,9 +52,9 @@ std::string PoseInFrameJson(int64_t t_ns, const Eigen::Vector3d& p_world,
   std::ostringstream json;
   json << std::setprecision(9) << R"({"timestamp":{"sec":)" << sec << R"(,"nsec":)" << nsec
        << R"(},"frame_id":"world","pose":{"position":{"x":)" << p_world.x() << R"(,"y":)"
-       << p_world.y() << R"(,"z":)" << p_world.z() << R"(},"orientation":{"x":)"
-       << q_world_body.x() << R"(,"y":)" << q_world_body.y() << R"(,"z":)" << q_world_body.z()
-       << R"(,"w":)" << q_world_body.w() << "}}}";
+       << p_world.y() << R"(,"z":)" << p_world.z() << R"(},"orientation":{"x":)" << q_world_body.x()
+       << R"(,"y":)" << q_world_body.y() << R"(,"z":)" << q_world_body.z() << R"(,"w":)"
+       << q_world_body.w() << "}}}";
   return json.str();
 }
 

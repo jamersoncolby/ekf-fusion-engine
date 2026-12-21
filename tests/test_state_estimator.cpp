@@ -35,8 +35,7 @@ class StateEstimatorTest : public ::testing::Test {
     // Positive-definiteness check via LDLT decomposition (no matrix inversion)
     Eigen::LDLT<StateEstimator::CovMat> ldlt(P);
     ASSERT_EQ(ldlt.info(), Eigen::Success) << "LDLT decomposition failed";
-    EXPECT_GT(ldlt.vectorD().minCoeff(), 0.0)
-        << "Covariance is not strictly positive definite";
+    EXPECT_GT(ldlt.vectorD().minCoeff(), 0.0) << "Covariance is not strictly positive definite";
   }
 
   StateEstimator estimator_;
@@ -57,10 +56,9 @@ TEST_F(StateEstimatorTest, ConvergesOnSyntheticConstantVelocityTrajectory) {
     const double t = step * dt;
 
     // Constant velocity => zero true acceleration; a level IMU at rest reads +9.81 up.
-    const ImuMeasurement imu{
-        t,
-        Eigen::Vector3d(imu_noise(rng), imu_noise(rng), 9.81 + imu_noise(rng)),
-        Eigen::Vector3d(imu_noise(rng), imu_noise(rng), imu_noise(rng))};
+    const ImuMeasurement imu{t,
+                             Eigen::Vector3d(imu_noise(rng), imu_noise(rng), 9.81 + imu_noise(rng)),
+                             Eigen::Vector3d(imu_noise(rng), imu_noise(rng), imu_noise(rng))};
     ASSERT_EQ(estimator_.Predict(imu), Status::kOk) << "Predict failed at step " << step;
 
     if (step % 20 == 0) {  // 10 Hz vision pose update
@@ -119,9 +117,9 @@ TEST_F(StateEstimatorTest, RejectsNonFiniteMeasurementsWithoutMutatingState) {
   const StateEstimator::StateVec state_before = estimator_.state();
   const StateEstimator::CovMat cov_before = estimator_.covariance();
 
-  const ImuMeasurement nan_imu{
-      0.010, Eigen::Vector3d(std::numeric_limits<double>::quiet_NaN(), 0.0, 9.81),
-      Eigen::Vector3d::Zero()};
+  const ImuMeasurement nan_imu{0.010,
+                               Eigen::Vector3d(std::numeric_limits<double>::quiet_NaN(), 0.0, 9.81),
+                               Eigen::Vector3d::Zero()};
   EXPECT_EQ(estimator_.Predict(nan_imu), Status::kInvalidMeasurement);
 
   const VisionPoseMeasurement bad_vis{
@@ -146,8 +144,7 @@ TEST_F(StateEstimatorTest, MeetsRealTimeLatencyBudget) {
   for (int i = 0; i < kIterations; ++i) {
     // Build inputs outside the timed region so only filter work is measured.
     const ImuMeasurement imu{t, Eigen::Vector3d(0.0, 0.0, 9.81), Eigen::Vector3d(0.0, 0.0, 0.01)};
-    const VisionPoseMeasurement vis{t, Eigen::Vector3d::Zero(),
-                                    Eigen::Matrix3d::Identity() * 0.01};
+    const VisionPoseMeasurement vis{t, Eigen::Vector3d::Zero(), Eigen::Matrix3d::Identity() * 0.01};
 
     const auto start = std::chrono::steady_clock::now();
     const Status predict_status = estimator_.Predict(imu);
@@ -166,8 +163,8 @@ TEST_F(StateEstimatorTest, MeetsRealTimeLatencyBudget) {
   const int64_t p95_ns = latencies_ns[static_cast<size_t>(kIterations * 0.95)];
   const int64_t p99_ns = latencies_ns[static_cast<size_t>(kIterations * 0.99)];
 
-  std::cout << "[ BENCHMARK ] Predict+Update Latency | p50: " << p50_ns
-            << " ns | p95: " << p95_ns << " ns | p99: " << p99_ns << " ns\n";
+  std::cout << "[ BENCHMARK ] Predict+Update Latency | p50: " << p50_ns << " ns | p95: " << p95_ns
+            << " ns | p99: " << p99_ns << " ns\n";
 
   // Assert p99 combined cycle stays well under 50 microseconds (50,000 ns)
   EXPECT_LT(p99_ns, 50000) << "p99 latency exceeded real-time budget";
@@ -175,4 +172,3 @@ TEST_F(StateEstimatorTest, MeetsRealTimeLatencyBudget) {
 
 }  // namespace
 }  // namespace ekf_core
-

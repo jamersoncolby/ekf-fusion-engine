@@ -19,7 +19,7 @@ jobs:
     container:
       image: ubuntu:22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install dependencies
         run: |
@@ -40,7 +40,7 @@ jobs:
     container:
       image: ubuntu:22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install dependencies
         run: |
@@ -54,9 +54,9 @@ jobs:
 
       - name: clang-tidy
         run: |
-          # No sanitizers: clang-tidy only needs compile_commands.json.
-          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-          clang-tidy -p build --quiet src/*.cpp apps/*.cpp
+          # MCAP on so apps/mcap_export.cpp is in compile_commands.json; no sanitizers needed.
+          cmake -B build-tidy -G Ninja -DCMAKE_BUILD_TYPE=Debug -DEKF_ENABLE_MCAP=ON -DBUILD_TESTING=OFF
+          clang-tidy -p build-tidy --quiet src/*.cpp apps/*.cpp
 
   # 3. Release latency benchmark. Informational only: shared CI runners are noisy,
   #    so the official numbers in README.md come from a local run.
@@ -66,7 +66,7 @@ jobs:
     container:
       image: ubuntu:22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install dependencies
         run: |
@@ -94,7 +94,7 @@ jobs:
     container:
       image: ubuntu:22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install dependencies
         run: |
@@ -116,7 +116,16 @@ jobs:
   docker-runtime-check:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      # This repo uses SHA-256 commit IDs, which actions/checkout's git fetch can't resolve.
+      # (The container jobs above work because git isn't installed yet when checkout runs,
+      # so checkout falls back to downloading a tarball.) Download the tarball directly here.
+      - name: Download source tarball
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/${{ github.repository }}/tarball/${{ github.sha }}" \
+            | tar -xz --strip-components=1
 
       - name: Build runtime image
         run: docker build -f docker/Dockerfile --target runtime -t ekf-fusion-runtime:ci .

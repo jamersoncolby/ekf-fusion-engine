@@ -8,22 +8,18 @@
 
 #include <Eigen/Dense>
 
-//______ Complete Skew 
-namespace ekf_core{
+//______ Complete Skew
+namespace ekf_core {
 inline Eigen::Matrix3d Skew(const Eigen::Vector3d& v) {
-
   Eigen::Matrix3d m;
-  m <<   0.0, -v.z(),  v.y(),
-       v.z(),    0.0, -v.x(),
-      -v.y(),  v.x(),    0.0;
+  m << 0.0, -v.z(), v.y(), v.z(), 0.0, -v.x(), -v.y(), v.x(), 0.0;
   return m;
 }
 
-}
+}  // namespace ekf_core
 
-namespace ekf_core{
-inline Eigen::Quaterniond ExpSO3(const Eigen::Vector3d& rotvec){
-
+namespace ekf_core {
+inline Eigen::Quaterniond ExpSO3(const Eigen::Vector3d& rotvec) {
   const double angle = rotvec.norm();
 
   if (angle < 1e-9) {
@@ -33,4 +29,4 @@ inline Eigen::Quaterniond ExpSO3(const Eigen::Vector3d& rotvec){
   }
   return Eigen::Quaterniond(Eigen::AngleAxisd(angle, rotvec / angle));
 }
-} // namespace ekf_core
+}  // namespace ekf_core

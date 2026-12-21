@@ -118,7 +118,7 @@ The MCAP headers are fetched at configure time, so the first configure needs net
 
 ## Real-Time Latency Benchmarks
 
-The benchmark runs 10,000 combined `Predict()` + `UpdateVision()` cycles in a Release build (`-O3 -march=native`). The CI job publishes informational numbers; the table below records local runs.
+The benchmark runs 10,000 combined `Predict()` + `UpdateVision()` cycles in a Release build (`-O3`; add `-DEKF_NATIVE_ARCH=ON` for `-march=native`). The CI job publishes informational numbers; the table below records local runs.
 
 | Host | Build | Data | p50 (ns) | p95 (ns) | p99 (ns) |
 |------|-------|------|---------:|---------:|---------:|
@@ -151,7 +151,7 @@ Alternatively, run `cmake --install build --prefix <dir>` and then use `find_pac
 
 ```bash
 clang-format -i include/ekf_core/*.hpp src/*.cpp apps/*.hpp apps/*.cpp tests/*.cpp
-clang-tidy -p build src/*.cpp apps/*.cpp
+cmake -B build-tidy -G Ninja -DEKF_ENABLE_MCAP=ON -DBUILD_TESTING=OFF && clang-tidy -p build-tidy src/*.cpp apps/*.cpp
 ```
 
 CI fails on any formatting difference or `clang-tidy` warning.

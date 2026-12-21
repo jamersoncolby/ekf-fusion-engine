@@ -4,7 +4,8 @@
 
   Reads the ASL-format CSVs of one EuRoC sequence (e.g. MH_01_easy/mav0):
     imu0/data.csv                         200 Hz gyro + accel, body frame S (= IMU)
-    state_groundtruth_estimate0/data.csv  200 Hz ground truth in world frame R (gravity-aligned, z up)
+    state_groundtruth_estimate0/data.csv  200 Hz ground truth in world frame R (gravity-aligned, z
+  up)
 
   EuRoC has no visual poses, so SimulateVisionFromGroundTruth() makes them:
   ground-truth position + Gaussian noise at a chosen rate.
@@ -29,9 +30,9 @@ struct EurocGroundTruth {
   int64_t t_ns{0};
   Eigen::Vector3d p_world{Eigen::Vector3d::Zero()};  // [m]
   Eigen::Quaterniond q_world_body{Eigen::Quaterniond::Identity()};
-  Eigen::Vector3d v_world{Eigen::Vector3d::Zero()};      // [m/s]
-  Eigen::Vector3d gyro_bias{Eigen::Vector3d::Zero()};    // [rad/s], body frame
-  Eigen::Vector3d accel_bias{Eigen::Vector3d::Zero()};   // [m/s^2], body frame
+  Eigen::Vector3d v_world{Eigen::Vector3d::Zero()};     // [m/s]
+  Eigen::Vector3d gyro_bias{Eigen::Vector3d::Zero()};   // [rad/s], body frame
+  Eigen::Vector3d accel_bias{Eigen::Vector3d::Zero()};  // [m/s^2], body frame
 };
 
 struct SimulatedVisionPose {

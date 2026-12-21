@@ -18,6 +18,7 @@ endif()
 option(ENABLE_SANITIZERS "Enable ASan and UBSan in Debug builds (top-level only)" ON)
 option(BUILD_TESTING "Build GoogleTest unit tests (top-level only)" ON)
 option(EKF_ENABLE_MCAP "Build ekf_cli with --mcap export (downloads foxglove/mcap headers)" OFF)
+option(EKF_NATIVE_ARCH "Compile with -march=native (local benchmarking only; binaries are not portable)" OFF)
 
 include(GNUInstallDirs)
 
@@ -45,9 +46,15 @@ target_compile_features(ekf_core PUBLIC cxx_std_17)
 # Strict corporate compiler flags
 target_compile_options(ekf_core PRIVATE
     -Wall -Wextra -Wpedantic -Werror
-    $<$<CONFIG:Release>:-O3 -march=native>
+    $<$<CONFIG:Release>:-O3>
     $<$<CONFIG:Debug>:-O0 -g>
 )
+
+# -march=native must be PUBLIC: every target that uses Eigen types from ekf_core must be compiled
+# with the same SIMD flags, or the objects disagree on memory alignment and crash (exit 139).
+if(EKF_NATIVE_ARCH)
+    target_compile_options(ekf_core PUBLIC $<BUILD_INTERFACE:-march=native>)
+endif()
 
 # Sanitizers: only when ekf_core is the main project, and wrapped in BUILD_INTERFACE
 # so they never leak into an installed package or a consuming repo.
