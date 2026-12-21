@@ -1,0 +1,14 @@
+flowchart TD
+  CORE["ekf_core (STATIC)<br/>alias ekf_core::ekf_core"] -->|"PUBLIC"| EIG["Eigen3::Eigen"]
+  subgraph TOP["Top-level only (not built for FetchContent consumers)"]
+    CLI["ekf_cli"]
+    TEST["test_ekf"]
+    MC["mcap_headers (INTERFACE)<br/>FetchContent foxglove/mcap v2.2.0"]
+    PKG["install / export<br/>ekf_coreConfig.cmake, ekf_coreTargets"]
+  end
+  CLI -->|"PRIVATE"| CORE
+  TEST -->|"PRIVATE"| CORE
+  TEST --> GT["GTest::gtest_main"]
+  CLI -.->|"if EKF_ENABLE_MCAP"| MC
+  CORE -.-> PKG
+  PKG -.-> CONS["consumer repo:<br/>find_package or FetchContent"]

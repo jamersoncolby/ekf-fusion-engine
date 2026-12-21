@@ -1,0 +1,9 @@
+flowchart LR
+  subgraph DF["docker/Dockerfile (multi-stage)"]
+    DEV["dev<br/>ubuntu:22.04 + gcc, cmake, ninja,<br/>clang tools, Eigen, GTest<br/>user devuser"] --> BLD["builder<br/>copy source, Release build"]
+    BLD -->|"copy ekf_cli only"| RT["runtime<br/>ubuntu:22.04 + libstdc++6<br/>entrypoint /app/ekf_cli"]
+  end
+  DEV --> DC["VS Code Dev Container"]
+  MR["Mac: repo folder"] -.->|"bind to /workspace"| DC
+  MD["Mac: ~/datasets"] -.->|"bind to /data"| DC
+  RT --> CIJ["CI: docker-runtime-check"]

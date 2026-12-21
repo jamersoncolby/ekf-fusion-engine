@@ -1,0 +1,11 @@
+flowchart TD
+  A(["Predict(imu)"]) --> B{"timestamp, accel, gyro<br/>all finite?"}
+  B -- no --> R1["return kInvalidMeasurement<br/>(state untouched)"]
+  B -- yes --> C{"t > last_timestamp_sec_ ?"}
+  C -- no --> R2["return kOutOfOrderTimestamp<br/>(state untouched)"]
+  C -- yes --> D["dt = t - last<br/>R = R(q_world_body_)<br/>a_world = R a_body + g_world"]
+  D --> E["p += v dt + 0.5 a_world dt^2<br/>v += a_world dt<br/>q = normalize(q * Exp(w dt))<br/>x[6..8] = Log(q)"]
+  E --> F["build F (9x9) and Q (9x9)"]
+  F --> G["P = F P F^T + Q"]
+  G --> H["last_timestamp_sec_ = t"]
+  H --> OK(["return kOk"])

@@ -1,0 +1,34 @@
+flowchart LR
+  subgraph Inputs
+    SYN[Synthetic generator]
+    CSV[Legacy CSV log]
+    EUR[EuRoC ASL CSVs<br/>imu0 + groundtruth]
+  end
+  subgraph apps["apps/ (ekf_cli, all I/O)"]
+    LOAD["Loaders<br/>euroc.cpp / main.cpp"]
+    SIM["Vision simulator<br/>GT + N(0,σ²)"]
+    MERGE[Event merge<br/>stable_sort by t_ns]
+    LOOP[Replay loop]
+    EVAL[GT interpolation<br/>+ RMSE]
+    OUTCSV[Trajectory CSV]
+    OUTMCAP[MCAP writer<br/>foxglove.PoseInFrame]
+  end
+  subgraph core["ekf_core (pure maths, Eigen only)"]
+    PRED[Predict]
+    UPD[UpdateVision]
+    ST[(x_, P_, q_world_body_)]
+  end
+  SYN --> MERGE
+  CSV --> MERGE
+  EUR --> LOAD --> MERGE
+  LOAD --> SIM --> MERGE
+  MERGE --> LOOP
+  LOOP -- ImuMeasurement --> PRED
+  LOOP -- VisionPoseMeasurement --> UPD
+  PRED --> ST
+  UPD --> ST
+  ST -->|"state(), covariance()"| LOOP
+  LOOP --> EVAL
+  LOOP --> OUTCSV
+  LOOP --> OUTMCAP
+  OUTMCAP --> FOX[Foxglove]

@@ -1,0 +1,14 @@
+flowchart LR
+  IMU["IMU 200 Hz<br/>a_body, w_body"]
+  VIS["Vision 20 Hz<br/>p_world + noise"]
+  subgraph NOM["Nominal state (nonlinear, large)"]
+    N["p_world, v_world,<br/>q_world_body"]
+  end
+  subgraph ERR["Error state (linear, small)"]
+    E["dx = [dp, dv, dtheta] in R^9<br/>covariance P (9x9)"]
+  end
+  IMU -->|"strapdown integration"| N
+  IMU -->|"F, Q: P = F P F^T + Q"| E
+  VIS -->|"y = z - p_hat; S; K"| E
+  E -->|"inject dx: p+=dp, v+=dv,<br/>q = q * Exp(dtheta)"| N
+  E -->|"reset dx = 0"| E

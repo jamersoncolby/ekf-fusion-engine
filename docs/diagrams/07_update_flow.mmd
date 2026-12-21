@@ -1,0 +1,12 @@
+flowchart TD
+  A(["UpdateVision(z)"]) --> B{"timestamp, position,<br/>covariance all finite?"}
+  B -- no --> R1["return kInvalidMeasurement"]
+  B -- yes --> C{"t >= last_timestamp_sec_ ?"}
+  C -- no --> R2["return kOutOfOrderTimestamp"]
+  C -- yes --> D["H = [I 0 0] (3x9)<br/>y = z - p_hat<br/>S = H P H^T + R"]
+  D --> E{"LDLT(S) succeeded?"}
+  E -- no --> R3["return kNumericalInstability"]
+  E -- yes --> F["K = ldlt.solve(H P)^T  (9x3)<br/>dx = K y"]
+  F --> G["inject: p += dp, v += dv<br/>q = normalize(q * Exp(dtheta))<br/>x[6..8] = Log(q)"]
+  G --> H["A = I - K H<br/>P = A P A^T + K R K^T  (Joseph)<br/>P = 0.5 (P + P^T)"]
+  H --> OK(["return kOk<br/>(filter time NOT advanced)"])

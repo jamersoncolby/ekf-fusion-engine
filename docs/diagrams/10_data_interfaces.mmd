@@ -1,0 +1,37 @@
+flowchart LR
+  subgraph FILES["EuRoC ASL files: /data/euroc/SEQ/mav0"]
+    F1["imu0/data.csv<br/>t_ns, w_xyz, a_xyz"]
+    F2["state_groundtruth_estimate0/data.csv<br/>t_ns, p, q_wxyz, v, b_w, b_a"]
+    F3["cam0, cam1 images<br/>(unused until later phases)"]
+  end
+  subgraph APPS["ekf_cli structs (int64 ns)"]
+    S1["EurocImuSample"]
+    S2["EurocGroundTruth"]
+    S3["SimulatedVisionPose"]
+    L["LogRecord event list"]
+  end
+  subgraph CORE["ekf_core (relative seconds)"]
+    M1["ImuMeasurement"]
+    M2["VisionPoseMeasurement"]
+    EST["StateEstimator<br/>state(), covariance(), Status"]
+  end
+  subgraph OUTS["Outputs"]
+    O1["trajectory CSV"]
+    O2["MCAP: /ekf/pose, /groundtruth/pose,<br/>/vision/measurement"]
+    O3["stdout: Status counts, RMSE"]
+  end
+  F1 -->|"LoadEurocImu"| S1
+  F2 -->|"LoadEurocGroundTruth"| S2
+  S2 -->|"add N(0, sigma^2) at rate_hz"| S3
+  S1 --> L
+  S3 --> L
+  L -->|"a - b_a0, w - b_w0, (t - t0) x 1e-9"| M1
+  L -->|"p, sigma^2 I"| M2
+  S2 -->|"GT[0] gives x0"| EST
+  M1 --> EST
+  M2 --> EST
+  EST --> O1
+  EST --> O2
+  EST --> O3
+  S2 -->|"lerp / slerp truth"| O1
+  S2 -->|"truth poses"| O2

@@ -1,0 +1,8 @@
+flowchart LR
+  subgraph TIME["Time representation"]
+    T1["Dataset / MCAP<br/>t_ns: int64 ns since epoch"] --> T2["ekf_cli<br/>t_sec = (t_ns - t0_ns) x 1e-9"] --> T3["ekf_core<br/>dt = t_sec - last_timestamp_sec_"]
+  end
+  subgraph FRAMES["Reference frames"]
+    B["body frame = IMU (EuRoC S)<br/>a_body, w_body"] -->|"R_world_body = R(q_world_body)"| W["world frame (EuRoC R)<br/>gravity-aligned, z up<br/>p_world, v_world, a_world"]
+    G["g_world = (0, 0, -9.81)"] --> W
+  end

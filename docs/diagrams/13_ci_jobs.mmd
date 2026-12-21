@@ -1,0 +1,6 @@
+flowchart LR
+  PUSH(["push to main, v* tag, or PR"]) --> J1["build-and-test<br/>Debug + ASan/UBSan, ctest"]
+  PUSH --> J2["lint<br/>clang-format check, clang-tidy"]
+  PUSH --> J3["benchmark<br/>Release latency, informational"]
+  PUSH --> J4["mcap-build<br/>Release + MCAP, smoke replay"]
+  PUSH --> J5["docker-runtime-check<br/>tarball, build runtime, run"]

@@ -1,0 +1,47 @@
+classDiagram
+  class StateEstimator {
+    +Initialize(t, x0, P0) void
+    +Predict(ImuMeasurement) Status
+    +UpdateVision(VisionPoseMeasurement) Status
+    +state() StateVec
+    +covariance() CovMat
+    +last_timestamp_sec() double
+    -bool initialized_
+    -double last_timestamp_sec_
+    -StateVec x_
+    -CovMat P_
+    -Quaterniond q_world_body_
+    -NoiseParams noise_
+  }
+  class ImuMeasurement {
+    +double timestamp_sec
+    +Vector3d linear_accel
+    +Vector3d angular_vel
+  }
+  class VisionPoseMeasurement {
+    +double timestamp_sec
+    +Vector3d position
+    +Matrix3d pos_covariance
+  }
+  class NoiseParams {
+    +double accel_sigma
+    +double gyro_sigma
+    +Vector3d g_world
+  }
+  class Status {
+    <<enumeration>>
+    kOk
+    kOutOfOrderTimestamp
+    kInvalidMeasurement
+    kNumericalInstability
+  }
+  class so3_hpp {
+    <<header-only>>
+    +Skew(v) Matrix3d
+    +ExpSO3(rotvec) Quaterniond
+  }
+  StateEstimator ..> ImuMeasurement : consumes
+  StateEstimator ..> VisionPoseMeasurement : consumes
+  StateEstimator ..> Status : returns
+  StateEstimator *-- NoiseParams : owns
+  StateEstimator ..> so3_hpp : uses

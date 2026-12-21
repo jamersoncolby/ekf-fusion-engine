@@ -1,0 +1,22 @@
+flowchart TD
+  S(["ekf_cli arguments"]) --> P{"ParseArgs valid?"}
+  P -- no --> X(["usage / exit 1"])
+  P -- yes --> M{"input mode"}
+  M -->|"no input"| SY["GenerateSyntheticInput<br/>1 s: 200 Hz IMU, 10 Hz vision"]
+  M -->|"CSV file"| CS["LoadCsvInput<br/>IMU / VIS records"]
+  M -->|"EuRoC folder"| EU1["LoadEurocImu<br/>LoadEurocGroundTruth"]
+  EU1 --> EU2["keep IMU inside GT time span<br/>subtract GT initial biases"]
+  EU2 --> EU3["SimulateVisionFromGroundTruth<br/>20 Hz, sigma 2 cm, seed 42"]
+  EU3 --> EU4["x0 from GT[0]: p, v, Log(q)<br/>P0 = 1e-4 I"]
+  SY --> SORT
+  CS --> SORT
+  EU4 --> SORT
+  SORT["stable_sort events by t_ns<br/>(IMU before vision on ties)"] --> INIT["Initialize(0, x0, P0)"]
+  INIT --> LOOP{"next event?"}
+  LOOP -->|"IMU"| PR["Predict"]
+  LOOP -->|"vision"| UP["UpdateVision"]
+  LOOP -->|"none left"| SUM(["summary: Status counts, RMSE"])
+  PR --> ST{"Status == kOk?"}
+  UP --> ST
+  ST -- no --> CNT["count rejection"] --> LOOP
+  ST -- yes --> OUT["write CSV row<br/>GT lerp / slerp, RMSE (IMU steps)<br/>MCAP poses"] --> LOOP

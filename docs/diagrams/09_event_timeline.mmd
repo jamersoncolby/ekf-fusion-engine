@@ -1,0 +1,20 @@
+sequenceDiagram
+  participant IMU as IMU (200 Hz)
+  participant CAM as Vision (20 Hz)
+  participant CLI as ekf_cli (sorted events)
+  participant EKF as ekf_core
+  IMU->>CLI: sample t = 0.045 s
+  CLI->>EKF: Predict(t = 0.045)
+  EKF-->>CLI: kOk, last = 0.045
+  IMU->>CLI: sample t = 0.050 s
+  CAM->>CLI: frame t = 0.050 s (tie)
+  Note over CLI: stable_sort keeps IMU first
+  CLI->>EKF: Predict(t = 0.050)
+  EKF-->>CLI: kOk, last = 0.050
+  CLI->>EKF: UpdateVision(t = 0.050)
+  EKF-->>CLI: kOk (t >= last), time not advanced
+  Note over CAM,EKF: Live system only: a frame arriving late
+  CAM->>CLI: frame t = 0.048 s
+  CLI->>EKF: UpdateVision(t = 0.048)
+  EKF-->>CLI: kOutOfOrderTimestamp, state untouched
+  Note over EKF: PoseHistory (W2-D2) will let late data be used
