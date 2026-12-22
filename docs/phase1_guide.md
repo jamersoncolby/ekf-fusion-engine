@@ -4,7 +4,7 @@ Companion to [ROADMAP.md](../ROADMAP.md) Phase 1 (W1–W2). Written for someone 
 
 > **Where we left off (Mon Dec 21, 2026):** the ESKF is written and passes 4/4 tests; CI is green (5 jobs); EuRoC MH_01 replays at 4.73 cm RMSE; AWS quotas are requested.
 > **Next session**, in order:
-> 1. Foxglove screenshot (W2-D4).
+> 1. ~~Foxglove screenshot (W2-D4).~~ Done Dec 22: `docs/media/foxglove_euroc.png`, shown in the README.
 > 2. README benchmark row (W1-D4).
 > 3. `isPositive()` guard + instability test (W2-D1).
 > 4. `PoseHistory` (W2-D2).
@@ -73,7 +73,7 @@ Phase 1 = **one small C++ library (`ekf_core`)** + **one command-line app (`ekf_
 
 ### Moved to the Phase 2 buffer (W3, Dec 21–26) unless Saturday finishes early
 - [ ] **W1-D3** EuRoC replay in `ekf_cli`: download one sequence (~1–2 GB), `LoadEurocImu`, `LoadEurocGroundTruth`, `SimulateVisionFromGroundTruth`, trajectory CSV
-- [ ] **W2-D4** `--mcap` export + Foxglove screenshot
+- [x] **W2-D4** `--mcap` export + Foxglove screenshot
 - [ ] **Phase 1 exit** README extras (Foxglove screenshot); needs W2-D4
 
 Per the ROADMAP rule, if these slip, note them under W3 rather than silently carrying them.

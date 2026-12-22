@@ -113,6 +113,10 @@ Open `mh01.mcap` in [Foxglove](https://foxglove.dev) and add a 3D panel. It hold
 - `/groundtruth/pose`
 - `/vision/measurement`
 
+![Foxglove: EKF estimate vs. ground truth on EuRoC MH_01](docs/media/foxglove_euroc.png)
+
+*EuRoC MH_01_easy in Foxglove. The plots show x and y position over the full 182 s run. The thick orange line is Vicon ground truth and the thin blue line is the ESKF estimate (IMU at 200 Hz + simulated 20 Hz vision poses, σ = 2 cm). Position RMSE is 4.73 cm.*
+
 The MCAP headers are fetched at configure time, so the first configure needs network access.
 
 ---
