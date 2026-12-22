@@ -127,7 +127,7 @@ The benchmark runs 10,000 combined `Predict()` + `UpdateVision()` cycles in a Re
 
 | Host | Build | Data | p50 (ns) | p95 (ns) | p99 (ns) |
 |------|-------|------|---------:|---------:|---------:|
-| _TBD_ | Release | synthetic | _TBD_ | _TBD_ | _TBD_ |
+| Apple M4 Pro, Dev Container (Ubuntu 22.04 arm64), Dec 22 2026 | Release `-O3` | synthetic, 10k cycles | 959 | 1,042 | 1,250 |
 
 ```bash
 cmake -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build-release

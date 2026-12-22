@@ -295,7 +295,7 @@ Phases 2–5 consume `ekf_core`. Recommended: **separate repo per phase** (defau
   - [x] **W1-D1** `src/state_estimator.cpp`: working ESKF implementation. *Where:* `ekf-fusion-engine/src/`
   - [x] **W1-D2** Green Debug+sanitizer build and `ctest` in the `dev` container and in CI. *Where:* GitHub Actions run on `main`
   - [x] **W1-D3** `ekf_cli` replays a EuRoC sequence from CSV and prints the estimated trajectory. *Where:* `apps/`, usage in README
-  - [ ] **W1-D4** First p50/p99 latency row (host, build type, sequence). *Where:* `README.md` → `## Benchmarks`
+  - [x] **W1-D4** First p50/p99 latency row (host, build type, sequence). *Where:* `README.md` → `## Benchmarks`
   - [x] **W1-D5** AWS account (MFA, IAM user, Budgets alerts $50/$100/$150/$200) and G/VT quota requests (8 vCPU on-demand, 8 vCPU spot, us-east-1) submitted. *Where:* AWS console; request IDs noted in Token Log "Notes"
 - **Done when:** fresh clone → `cmake` + `ctest` green in container; CI green on `main`; p99 < 50,000 ns; quota requests show "Pending" or "Approved".
 
@@ -315,7 +315,7 @@ Phases 2–5 consume `ekf_core`. Recommended: **separate repo per phase** (defau
   - [x] **W2-D4** `ekf_cli --mcap out.mcap` export + Foxglove screenshot of estimate vs ground truth. *Where:* `apps/`, `docs/media/foxglove_euroc.png`
   - [ ] **W2-D5** `ekf_core` consumable via `find_package`/`FetchContent`; tag **`v0.2.0`** pushed. *Where:* `CMakeLists.txt`, GitHub tag
   - [ ] **W2-D6** Repo-topology decision recorded. *Where:* Open Decisions table below
-  - [ ] **Phase 1 exit:** README has Benchmarks table, Foxglove screenshot, build/replay instructions
+  - [x] **Phase 1 exit:** README has Benchmarks table, Foxglove screenshot, build/replay instructions
 - **Done when:** all `Status` paths tested; CI enforces format + tidy + sanitizers; `v0.2.0` tagged; runtime image builds via `docker build --target runtime`.
 
 ## Phase 2 — Multi-Sensor Calibration & Ground Truth
