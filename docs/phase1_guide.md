@@ -6,9 +6,9 @@ Companion to [ROADMAP.md](../ROADMAP.md) Phase 1 (W1–W2). Written for someone 
 > **Next session**, in order:
 > 1. ~~Foxglove screenshot (W2-D4).~~ Done Dec 22: `docs/media/foxglove_euroc.png`, shown in the README.
 > 2. ~~README benchmark row (W1-D4).~~ Done Dec 22: p99 1,250 ns.
-> 3. `isPositive()` guard + instability test (W2-D1).
-> 4. `PoseHistory` (W2-D2).
-> 5. Topology decision (W2-D6).
+> 3. ~~`isPositive()` guard + instability test (W2-D1).~~ Done Dec 22: 5/5 tests.
+> 4. ~~`PoseHistory` (W2-D2).~~ Done Dec 22: 11/11 tests.
+> 5. ~~Topology decision (W2-D6).~~ Done Dec 22: separate repos + FetchContent.
 > 6. Tag `v0.2.0` (W2-D5).
 > 7. Then the deep-study session.
 >
@@ -63,12 +63,12 @@ Phase 1 = **one small C++ library (`ekf_core`)** + **one command-line app (`ekf_
 - [x] Add a `## Benchmarks` table to `README.md` (host = M4 Pro in `dev` container, build = Release, data = synthetic) → **W1-D4** ✔
 
 ### Sat Dec 19 · 4:00–8:00 PM (4 h): W2 deliverables (AI-assisted sprint)
-- [ ] **AI:** one test for `kNumericalInstability` → **W2-D1** ✔
-- [ ] **You + AI review:** `PoseHistory` ring buffer + `Query(t)` (lerp + slerp) + tests → **W2-D2** ✔
+- [x] **AI:** one test for `kNumericalInstability` → **W2-D1** ✔
+- [x] **You + AI review:** `PoseHistory` ring buffer + `Query(t)` (lerp + slerp) + tests → **W2-D2** ✔
 - [x] **AI:** CI fails on clang-format / clang-tidy errors → **W2-D3** ✔
 - [x] **AI:** fix Dockerfile `builder` stage (`ARG USERNAME`) + add `.dockerignore`; `docker build --target runtime` succeeds
 - [ ] **AI:** CMake `install()`/`export()` so other repos can `FetchContent` `ekf_core` → push tag **`v0.2.0`** → **W2-D5** ✔
-- [ ] **You:** record the repo-topology decision in ROADMAP *Open Decisions* (5 min) → **W2-D6** ✔
+- [x] **You:** record the repo-topology decision in ROADMAP *Open Decisions* (5 min) → **W2-D6** ✔
 - [x] **You (non-AI, 15 min):** AWS account, MFA, Budgets alerts, GPU quota requests → **W1-D5** ✔ (approval takes days; it's needed by Jan 9)
 
 ### Moved to the Phase 2 buffer (W3, Dec 21–26) unless Saturday finishes early

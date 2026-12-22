@@ -24,8 +24,10 @@ ekf-fusion-engine/
 ├── cmake/ekf_coreConfig.cmake.in     # package config for find_package(ekf_core)
 ├── include/ekf_core/
 │   ├── state_estimator.hpp           # public API: StateEstimator, measurements, Status codes
-│   └── so3.hpp                       # rotation helpers: Skew(), ExpSO3()
+│   ├── so3.hpp                       # rotation helpers: Skew(), ExpSO3()
+│   └── pose_history.hpp              # StampedPose + PoseHistory ring buffer
 ├── src/state_estimator.cpp           # filter math: Initialize, Predict, UpdateVision
+├── src/pose_history.cpp              # Push() + Query(t): lerp position, slerp orientation
 ├── apps/
 │   ├── main.cpp                      # ekf_cli: synthetic / CSV / EuRoC replay
 │   ├── euroc.hpp, euroc.cpp          # EuRoC ASL CSV loaders + simulated vision poses
@@ -47,6 +49,9 @@ ekf-fusion-engine/
   - Predict: `P = F P Fᵀ + Q`.
   - Update: `K` solved with `.ldlt()`, then a Joseph-form covariance update and a symmetrize step.
   - `Predict()` and `UpdateVision()` do no heap allocation.
+- **`pose_history.hpp`**: `PoseHistory`, a fixed 512-pose ring buffer (about 2.5 s at 200 Hz, no heap use).
+  - `Push(pose)` rejects non-finite or non-increasing timestamps.
+  - `Query(t)` returns the pose at time `t`: linear interpolation of position and `slerp` of orientation between the two bracketing poses. It returns `std::nullopt` outside the stored range and never extrapolates.
 
 ### Replay app (`ekf_cli`)
 - Merges IMU and vision events in time order and feeds them to the filter.

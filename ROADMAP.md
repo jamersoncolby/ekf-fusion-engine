@@ -38,7 +38,7 @@ If a week's **Done when** check fails, the unfinished deliverables move into the
 | 5 | `vision-training` | `v0.1.0` | Training harness, ViT attention figures, training→TensorRT benchmark | PyTorch → TRT FP16 accuracy drop quantified; p99 reported |
 | Launch | — | — | Resume, 15-min deck, applications | 10–15 applications sent |
 
-Repo names are defaults until the W2 repo-topology decision (see Open Decisions).
+Repo names confirmed Dec 22 (W2-D6; see Open Decisions).
 
 ---
 
@@ -267,7 +267,7 @@ Datasets live **outside** the repo (`~/datasets/` locally, `/data` on cloud) and
 
 ---
 
-## Repo Topology *(decide by W2 Sprint)*
+## Repo Topology *(✅ decided Dec 22)*
 
 Phases 2–5 consume `ekf_core`. Recommended: **separate repo per phase** (default names in *Deliverables at a Glance*), consuming `ekf_core` via CMake `FetchContent` pinned to a git tag (`v0.2.0` at end of Phase 1). This keeps each repo a clean portfolio piece, keeps `ekf_core` on C++17 while Phase 3 uses C++20, and makes the dependency explicit.
 
@@ -309,12 +309,12 @@ Phases 2–5 consume `ekf_core`. Recommended: **separate repo per phase** (defau
   - Verify slim runtime Docker build; MCAP export; Foxglove inspection vs EuRoC ground truth
   - `install()`/`export()` CMake targets; tag release
 - **Deliverables:**
-  - [ ] **W2-D1** One GoogleTest case per `Status` path (`kOk`, `kOutOfOrderTimestamp`, `kInvalidMeasurement`, `kNumericalInstability`). *Where:* `tests/test_state_estimator.cpp`
-  - [ ] **W2-D2** SE(3) pose interpolation API + tests. *Where:* `include/ekf_core/`, `src/`, `tests/`
+  - [x] **W2-D1** One GoogleTest case per `Status` path (`kOk`, `kOutOfOrderTimestamp`, `kInvalidMeasurement`, `kNumericalInstability`). *Where:* `tests/test_state_estimator.cpp`
+  - [x] **W2-D2** SE(3) pose interpolation API + tests. *Where:* `include/ekf_core/`, `src/`, `tests/`
   - [x] **W2-D3** CI fails on format, tidy or sanitizer errors. *Where:* `.github/workflows/ci.yml`
   - [x] **W2-D4** `ekf_cli --mcap out.mcap` export + Foxglove screenshot of estimate vs ground truth. *Where:* `apps/`, `docs/media/foxglove_euroc.png`
   - [ ] **W2-D5** `ekf_core` consumable via `find_package`/`FetchContent`; tag **`v0.2.0`** pushed. *Where:* `CMakeLists.txt`, GitHub tag
-  - [ ] **W2-D6** Repo-topology decision recorded. *Where:* Open Decisions table below
+  - [x] **W2-D6** Repo-topology decision recorded. *Where:* Open Decisions table below
   - [x] **Phase 1 exit:** README has Benchmarks table, Foxglove screenshot, build/replay instructions
 - **Done when:** all `Status` paths tested; CI enforces format + tidy + sanitizers; `v0.2.0` tagged; runtime image builds via `docker build --target runtime`.
 
@@ -490,7 +490,7 @@ Phases 2–5 consume `ekf_core`. Recommended: **separate repo per phase** (defau
 | Upgrade to Max if sprints keep hitting the 5h cap | End of W2 | Stay on Pro; drop sprints to 2 agents |
 | ~~Cloud provider & GPU type~~ | ✅ Decided Dec 7 | **AWS EC2 G6 (L4), us-east-1**: see Environments & Compute |
 | ~~Cloud budget cap~~ | ✅ Decided Dec 7 | **$200 total** via AWS Budgets alerts |
-| Repo topology & names (W2-D6) | W2 Sprint | Separate repos + FetchContent, names as in *Deliverables at a Glance* |
+| ~~Repo topology & names (W2-D6)~~ | ✅ Decided Dec 22 | **Separate repo per phase**, each consuming `ekf_core` via `FetchContent` pinned to a tag (`v0.2.0` first). Names: `lidar-camera-calib`, `trt-perception`, `sim2real-eval`, `vision-training` |
 | Phase 3 model (detector vs depth) | W6 | YOLO-class detector |
 | W14 track (3D detector vs VLM LoRA) | Mar 8 | 3D detector (PointPillars) |
 | Jetson for edge benchmark (W12-D3) | W12 Sprint | No (cloud-only numbers) |

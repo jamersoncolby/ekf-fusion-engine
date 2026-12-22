@@ -84,9 +84,10 @@ Status StateEstimator::UpdateVision(const VisionPoseMeasurement& vision) {
       H * P_ * H.transpose() + vision.pos_covariance;  //- innovation covariance
 
   const Eigen::LDLT<Eigen::Matrix3d> ldlt(S);  // factor S once
-  if (ldlt.info() != Eigen::Success) {
+  if (ldlt.info() != Eigen::Success || !ldlt.isPositive()) {
     return Status::kNumericalInstability;
   }
+
   const Eigen::Matrix<double, 9, 3> K = ldlt.solve(H * P_).transpose();  //- gain
   const StateVec dx = K * y;                                             //- correction
 

@@ -7,9 +7,11 @@
 #include <cstdint>
 #include <iostream>
 #include <limits>
+#include <optional>
 #include <random>
 #include <vector>
 
+#include "ekf_core/pose_history.hpp"
 #include "ekf_core/state_estimator.hpp"
 
 namespace ekf_core {
@@ -175,6 +177,126 @@ TEST_F(StateEstimatorTest, MeetsRealTimeLatencyBudget) {
 #else
   std::cout << "[ BENCHMARK ] Budget not enforced: unoptimized (Debug) build\n";
 #endif
+}
+
+// 5. Non-Positive-Definite Innovation
+TEST_F(StateEstimatorTest, RejectsNonPositiveDefiniteInnovationWithoutMutatingState) {
+  const ImuMeasurement imu{0.005, Eigen::Vector3d(0.0, 0.0, 9.81), Eigen::Vector3d::Zero()};
+  ASSERT_EQ(estimator_.Predict(imu), Status::kOk);
+
+  const StateEstimator::StateVec state_before = estimator_.state();
+  const StateEstimator::CovMat cov_before = estimator_.covariance();
+
+  const VisionPoseMeasurement bad_vis{0.010, Eigen::Vector3d(1.0, 0.0, 0.0),
+                                      -1.0 * Eigen::Matrix3d::Identity()};
+
+  EXPECT_EQ(estimator_.UpdateVision(bad_vis), Status::kNumericalInstability);
+
+  EXPECT_TRUE(estimator_.state() == state_before) << "State mutated by a rejected measurement";
+  EXPECT_TRUE(estimator_.covariance() == cov_before)
+      << "Covariance mutated by a rejected measurement";
+  EXPECT_DOUBLE_EQ(estimator_.last_timestamp_sec(), 0.005);
+  ExpectCovarianceHealthy(estimator_.covariance());
+}
+
+// 6. PoseHistory: interpolates position (lerp) and orientation (slerp) between bracketing poses
+TEST(PoseHistoryTest, InterpolatesBetweenBracketingPoses) {
+  PoseHistory history;
+  const Eigen::Quaterniond q_0deg = Eigen::Quaterniond::Identity();
+  const Eigen::Quaterniond q_90deg(Eigen::AngleAxisd(M_PI / 2.0, Eigen::Vector3d::UnitZ()));
+  const Eigen::Quaterniond q_45deg(Eigen::AngleAxisd(M_PI / 4.0, Eigen::Vector3d::UnitZ()));
+
+  ASSERT_EQ(history.Push(StampedPose{1.0, Eigen::Vector3d(0.0, 0.0, 0.0), q_0deg}), Status::kOk);
+  ASSERT_EQ(history.Push(StampedPose{2.0, Eigen::Vector3d(2.0, 4.0, 0.0), q_90deg}), Status::kOk);
+
+  const std::optional<StampedPose> mid = history.Query(1.5);
+  ASSERT_TRUE(mid.has_value());
+  EXPECT_TRUE(mid->p_world.isApprox(Eigen::Vector3d(1.0, 2.0, 0.0)));
+  EXPECT_LT(mid->q_world_body.angularDistance(q_45deg), 1e-9);
+}
+
+// 7. PoseHistory: a query exactly on a stored timestamp returns that pose unchanged
+TEST(PoseHistoryTest, ReturnsExactPoseOnTimestampHit) {
+  PoseHistory history;
+  for (int i = 1; i <= 3; ++i) {
+    const double t = static_cast<double>(i);
+    ASSERT_EQ(
+        history.Push(StampedPose{t, Eigen::Vector3d(t, 0.0, 0.0), Eigen::Quaterniond::Identity()}),
+        Status::kOk);
+  }
+
+  const std::optional<StampedPose> hit = history.Query(2.0);
+  ASSERT_TRUE(hit.has_value());
+  EXPECT_DOUBLE_EQ(hit->timestamp_sec, 2.0);
+  EXPECT_TRUE(hit->p_world.isApprox(Eigen::Vector3d(2.0, 0.0, 0.0)));
+}
+
+// 8. PoseHistory: never extrapolates; empty history and out-of-range times return nothing
+TEST(PoseHistoryTest, ReturnsNulloptOutsideRange) {
+  PoseHistory history;
+  EXPECT_FALSE(history.Query(1.0).has_value()) << "Empty history must return nullopt";
+
+  ASSERT_EQ(history.Push(StampedPose{1.0, Eigen::Vector3d::Zero(), Eigen::Quaterniond::Identity()}),
+            Status::kOk);
+  ASSERT_EQ(history.Push(StampedPose{2.0, Eigen::Vector3d::Ones(), Eigen::Quaterniond::Identity()}),
+            Status::kOk);
+
+  EXPECT_FALSE(history.Query(0.5).has_value()) << "Before oldest must return nullopt";
+  EXPECT_FALSE(history.Query(2.5).has_value()) << "After newest must return nullopt";
+}
+
+// 9. PoseHistory: out-of-order, duplicate and non-finite pushes are rejected without storing
+TEST(PoseHistoryTest, RejectsOutOfOrderAndNonFinitePush) {
+  PoseHistory history;
+  ASSERT_EQ(history.Push(StampedPose{2.0, Eigen::Vector3d::Zero(), Eigen::Quaterniond::Identity()}),
+            Status::kOk);
+
+  EXPECT_EQ(history.Push(StampedPose{1.0, Eigen::Vector3d::Zero(), Eigen::Quaterniond::Identity()}),
+            Status::kOutOfOrderTimestamp)
+      << "Older timestamp must be rejected";
+  EXPECT_EQ(history.Push(StampedPose{2.0, Eigen::Vector3d::Zero(), Eigen::Quaterniond::Identity()}),
+            Status::kOutOfOrderTimestamp)
+      << "Duplicate timestamp must be rejected (would divide by zero in Query)";
+
+  const Eigen::Vector3d nan_p(std::numeric_limits<double>::quiet_NaN(), 0.0, 0.0);
+  EXPECT_EQ(history.Push(StampedPose{3.0, nan_p, Eigen::Quaterniond::Identity()}),
+            Status::kInvalidMeasurement);
+
+  EXPECT_EQ(history.size(), 1U) << "Rejected pushes must not be stored";
+}
+
+// 10. PoseHistory: when full, the oldest poses are overwritten and queries still interpolate
+//     correctly across the physical wrap point of the ring buffer
+TEST(PoseHistoryTest, OverwritesOldestWhenFull) {
+  PoseHistory history;
+  const std::size_t total = PoseHistory::kCapacity + 10;  // 522 pushes, t = 0 ... 521
+  for (std::size_t i = 0; i < total; ++i) {
+    const double t = static_cast<double>(i);
+    ASSERT_EQ(
+        history.Push(StampedPose{t, Eigen::Vector3d(t, 0.0, 0.0), Eigen::Quaterniond::Identity()}),
+        Status::kOk);
+  }
+
+  EXPECT_EQ(history.size(), PoseHistory::kCapacity);
+  EXPECT_FALSE(history.Query(5.0).has_value()) << "t = 5 should have been overwritten";
+  EXPECT_TRUE(history.Query(15.0).has_value()) << "t = 15 should still be stored";
+
+  // t = 511 sits in the last array slot and t = 512 wrapped to slot 0: this query's
+  // bracket straddles the wrap, which is exactly where ring-buffer index bugs hide.
+  const std::optional<StampedPose> seam = history.Query(511.5);
+  ASSERT_TRUE(seam.has_value());
+  EXPECT_TRUE(seam->p_world.isApprox(Eigen::Vector3d(511.5, 0.0, 0.0)));
+}
+
+// 11. PoseHistory: a non-finite query time returns nothing instead of a garbage pose
+TEST(PoseHistoryTest, ReturnsNulloptForNonFiniteQueryTime) {
+  PoseHistory history;
+  ASSERT_EQ(history.Push(StampedPose{1.0, Eigen::Vector3d::Zero(), Eigen::Quaterniond::Identity()}),
+            Status::kOk);
+  ASSERT_EQ(history.Push(StampedPose{2.0, Eigen::Vector3d::Ones(), Eigen::Quaterniond::Identity()}),
+            Status::kOk);
+
+  EXPECT_FALSE(history.Query(std::numeric_limits<double>::quiet_NaN()).has_value());
 }
 
 }  // namespace

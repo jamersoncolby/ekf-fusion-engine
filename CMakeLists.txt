@@ -30,6 +30,7 @@ find_package(Eigen3 3.3 REQUIRED NO_MODULE)
 # ---------------------------------------------------------------------------
 add_library(ekf_core STATIC
     src/state_estimator.cpp
+    src/pose_history.cpp
 )
 # Consumers always link against the namespaced name, whether ekf_core was
 # installed (find_package) or fetched (FetchContent).
