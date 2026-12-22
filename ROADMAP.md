@@ -313,7 +313,7 @@ Phases 2–5 consume `ekf_core`. Recommended: **separate repo per phase** (defau
   - [x] **W2-D2** SE(3) pose interpolation API + tests. *Where:* `include/ekf_core/`, `src/`, `tests/`
   - [x] **W2-D3** CI fails on format, tidy or sanitizer errors. *Where:* `.github/workflows/ci.yml`
   - [x] **W2-D4** `ekf_cli --mcap out.mcap` export + Foxglove screenshot of estimate vs ground truth. *Where:* `apps/`, `docs/media/foxglove_euroc.png`
-  - [ ] **W2-D5** `ekf_core` consumable via `find_package`/`FetchContent`; tag **`v0.2.0`** pushed. *Where:* `CMakeLists.txt`, GitHub tag
+  - [x] **W2-D5** `ekf_core` consumable via `find_package`/`FetchContent`; tag **`v0.2.0`** pushed. *Where:* `CMakeLists.txt`, GitHub tag
   - [x] **W2-D6** Repo-topology decision recorded. *Where:* Open Decisions table below
   - [x] **Phase 1 exit:** README has Benchmarks table, Foxglove screenshot, build/replay instructions
 - **Done when:** all `Status` paths tested; CI enforces format + tidy + sanitizers; `v0.2.0` tagged; runtime image builds via `docker build --target runtime`.

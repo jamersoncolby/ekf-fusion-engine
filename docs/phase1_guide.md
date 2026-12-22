@@ -9,7 +9,7 @@ Companion to [ROADMAP.md](../ROADMAP.md) Phase 1 (W1–W2). Written for someone 
 > 3. ~~`isPositive()` guard + instability test (W2-D1).~~ Done Dec 22: 5/5 tests.
 > 4. ~~`PoseHistory` (W2-D2).~~ Done Dec 22: 11/11 tests.
 > 5. ~~Topology decision (W2-D6).~~ Done Dec 22: separate repos + FetchContent.
-> 6. Tag `v0.2.0` (W2-D5).
+> 6. ~~Tag `v0.2.0` (W2-D5).~~ Done Dec 22. **Phase 1 complete.**
 > 7. Then the deep-study session.
 >
 > Full detail: [TECHNICALDOCUMENT.md §17](../TECHNICALDOCUMENT.md#17-status-and-next-steps).
@@ -67,12 +67,12 @@ Phase 1 = **one small C++ library (`ekf_core`)** + **one command-line app (`ekf_
 - [x] **You + AI review:** `PoseHistory` ring buffer + `Query(t)` (lerp + slerp) + tests → **W2-D2** ✔
 - [x] **AI:** CI fails on clang-format / clang-tidy errors → **W2-D3** ✔
 - [x] **AI:** fix Dockerfile `builder` stage (`ARG USERNAME`) + add `.dockerignore`; `docker build --target runtime` succeeds
-- [ ] **AI:** CMake `install()`/`export()` so other repos can `FetchContent` `ekf_core` → push tag **`v0.2.0`** → **W2-D5** ✔
+- [x] **AI:** CMake `install()`/`export()` so other repos can `FetchContent` `ekf_core` → push tag **`v0.2.0`** → **W2-D5** ✔
 - [x] **You:** record the repo-topology decision in ROADMAP *Open Decisions* (5 min) → **W2-D6** ✔
 - [x] **You (non-AI, 15 min):** AWS account, MFA, Budgets alerts, GPU quota requests → **W1-D5** ✔ (approval takes days; it's needed by Jan 9)
 
 ### Moved to the Phase 2 buffer (W3, Dec 21–26) unless Saturday finishes early
-- [ ] **W1-D3** EuRoC replay in `ekf_cli`: download one sequence (~1–2 GB), `LoadEurocImu`, `LoadEurocGroundTruth`, `SimulateVisionFromGroundTruth`, trajectory CSV
+- [x] **W1-D3** EuRoC replay in `ekf_cli`: download one sequence (~1–2 GB), `LoadEurocImu`, `LoadEurocGroundTruth`, `SimulateVisionFromGroundTruth`, trajectory CSV
 - [x] **W2-D4** `--mcap` export + Foxglove screenshot
 - [x] **Phase 1 exit** README extras (Foxglove screenshot); needs W2-D4
 
