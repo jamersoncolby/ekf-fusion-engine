@@ -1,6 +1,6 @@
 # ekf-fusion-engine: Technical Document
 
-**Version:** v0.2.0-pre (Phase 1, W3) · **Last updated:** Dec 21, 2026
+**Version:** v0.2.0 (Phase 1 complete) · **Last updated:** Dec 22, 2026
 
 This document describes the whole project: its goals, its architecture, every source file, the maths, every data interface, the build/CI/container toolchain, the reasons behind each design decision, measured results and known limitations.
 
@@ -122,6 +122,8 @@ flowchart LR
 | `include/ekf_core/state_estimator.hpp` | Public API: `Status`, measurement structs, `NoiseParams`, `StateEstimator` | user |
 | `include/ekf_core/so3.hpp` | Rotation helpers `Skew()`, `ExpSO3()` (header-only, `inline`) | user |
 | `src/state_estimator.cpp` | Filter maths: `Initialize`, `Predict`, `UpdateVision` | user |
+| `include/ekf_core/pose_history.hpp` | `StampedPose`, `PoseHistory` (512-pose ring buffer) | user |
+| `src/pose_history.cpp` | `Push`, `Query(t)` (lerp + slerp), `At(i)` | user |
 | `apps/main.cpp` | `ekf_cli`: argument parsing, replay loop, evaluation, outputs | AI |
 | `apps/euroc.hpp/.cpp` | EuRoC CSV loaders + simulated vision | AI |
 | `apps/mcap_export.hpp/.cpp` | MCAP writer (optional, `EKF_ENABLE_MCAP`) | AI |
@@ -206,6 +208,21 @@ class StateEstimator {
   bool initialized_; double last_timestamp_sec_;
   StateVec x_; CovMat P_; Eigen::Quaterniond q_world_body_; NoiseParams noise_;
 };
+
+// pose_history.hpp
+struct StampedPose { double timestamp_sec{0.0}; Eigen::Vector3d p_world; Eigen::Quaterniond q_world_body; };
+
+class PoseHistory {
+ public:
+  static constexpr std::size_t kCapacity = 512;
+  [[nodiscard]] Status Push(const StampedPose& pose);
+  [[nodiscard]] std::optional<StampedPose> Query(double t) const;
+  std::size_t size() const;
+  bool empty() const;
+ private:
+  std::array<StampedPose, kCapacity> buffer_; std::size_t head_{0}; std::size_t size_{0};
+  const StampedPose& At(std::size_t i) const;   // i = 0 is the oldest
+};
 }
 ```
 
@@ -224,9 +241,9 @@ The quaternion `q_world_body_` is the **authoritative** orientation. `x_[6..8]` 
 | Status | Returned by | Meaning | State changed? |
 |---|---|---|---|
 | `kOk` | both | Accepted and applied | yes |
-| `kInvalidMeasurement` | both | A timestamp, vector or matrix contains NaN/Inf | **no** |
-| `kOutOfOrderTimestamp` | `Predict`: `t ≤ last`; `UpdateVision`: `t < last` | Older than the filter's time | **no** |
-| `kNumericalInstability` | `UpdateVision` | LDLT factorization of `S` failed | **no** |
+| `kInvalidMeasurement` | both, and `PoseHistory::Push` | A timestamp, vector or matrix contains NaN/Inf | **no** |
+| `kOutOfOrderTimestamp` | `Predict`: `t ≤ last`; `UpdateVision`: `t < last`; `PoseHistory::Push`: `t ≤ newest` | Older than the filter's (or buffer's) time | **no** |
+| `kNumericalInstability` | `UpdateVision` | LDLT of `S` failed, **or** `S` is not positive definite (`!ldlt.isPositive()`) | **no** |
 
 ### 5.4 Guard order and the "validate → check time → compute → commit" pattern
 Each hot-path function is written as **guard clauses** (early `return`), then the maths, then the commit:
@@ -252,6 +269,22 @@ Each hot-path function is written as **guard clauses** (early `return`), then th
   - `P_ = F * P_ * F.transpose() + Q` is safe: Eigen evaluates matrix *products* into a temporary.
   - `F = F.transpose()` would **not** be safe; that's the classic aliasing bug.
 - **No `auto` with Eigen expressions.** Every intermediate has an explicit type (e.g. `const Eigen::Vector3d a_world = ...`). `auto` would capture an unevaluated expression template.
+
+### 5.7 Pose interpolation ([pose_history.hpp](include/ekf_core/pose_history.hpp))
+**Why it exists:** Phase 2's LiDAR deskewing asks "where was the body at time *t*?" for every point in a 0.1 s sweep. `PoseHistory` keeps the most recent filter poses and answers by interpolation.
+
+- **Storage:** a fixed `std::array` of 512 `StampedPose` (about 2.5 s at 200 Hz, ~32 KB inside the object). There is no heap use, ever.
+  - `head_` is the slot the next `Push` writes; `size_` counts the valid poses (at most 512).
+  - When full, `head_` wraps (`(head_ + 1) % kCapacity`) and overwrites the oldest pose.
+- **`Push(pose)`:** the same guard pattern as the filter. It rejects a non-finite timestamp, position or quaternion (`coeffs().allFinite()`) with `kInvalidMeasurement`, and `t ≤ newest` with `kOutOfOrderTimestamp`. Strict `<` matters here: an equal timestamp would make `Query` divide by a zero time gap.
+- **`At(i)`** (private) maps a logical index (0 = oldest) to a physical slot: `(oldest + i) % kCapacity`, with `oldest = (head_ + kCapacity − size_) % kCapacity`. Capacity is added before subtracting because `std::size_t` is unsigned.
+- **`Query(t)`:**
+  1. Returns `std::nullopt` if the buffer is empty, `t` is non-finite, or `t` is outside `[oldest, newest]`. It **never extrapolates**.
+  2. Binary search for the first pose with time ≥ `t` (≤ 9 steps for 512 poses; deskew calls it ~100k times per scan).
+  3. Exact hit: return that pose.
+  4. Otherwise interpolate between the bracketing poses `a`, `b` with `α = (t − t_a)/(t_b − t_a)`:
+     - position by linear interpolation, `p = p_a + α(p_b − p_a)`;
+     - orientation by `q_a.slerp(α, q_b)`. Component-wise averaging of quaternions is not unit-norm and does not rotate at a constant rate; slerp follows the great-circle arc and takes the shorter path (q ≡ −q).
 
 ---
 
@@ -310,7 +343,8 @@ A  = I₉ − K·H
 P ← A·P·Aᵀ + K·R_v·Kᵀ               (Joseph form)
 P ← ½(P + Pᵀ)                       (symmetrize)
 ```
-- **Why LDLT, not `.inverse()`:** solving is cheaper, more accurate, and reports failure through `ldlt.info()`. That becomes `kNumericalInstability`, checked *before* any mutation.
+- **Why LDLT, not `.inverse()`:** solving is cheaper and more accurate. Failure is detected *before* any mutation and returned as `kNumericalInstability`.
+- **Why `isPositive()` as well as `info()`:** pivoted LDLT happily factors an *indefinite* symmetric matrix and still reports `Success`. `S` is a covariance, so it must be positive definite; if it is not, `K` has the wrong sign and the update pushes the state *away* from the measurement. The guard is `ldlt.info() != Eigen::Success || !ldlt.isPositive()`.
 - **Why the Joseph form:** `(I−KH)P` is algebraically equal only for the optimal K, and in floating point it can lose symmetry and positive-definiteness. The Joseph form is a sum of PSD terms, so it stays PSD.
 - **Why symmetrize anyway:** rounding still leaves ~1e-12 asymmetry after thousands of steps; without it the test's 1e-12 symmetry check fails.
 - **How a position-only update fixes velocity and attitude:** through the **cross-covariance** in `P`. Predict builds correlations (`F(p,v)` links p and v, `F(v,θ)` links v and θ), so `K` distributes a position residual into all 9 error states. That's why the convergence test can start with zero velocity and still converge.
@@ -521,30 +555,35 @@ Fixes made on Dec 21:
 | `RejectsOutOfOrderTimestampsWithoutMutatingState` | a stale IMU sample, a duplicate IMU timestamp, stale vision | `kOutOfOrderTimestamp`; `x`, `P` bit-identical; `last_timestamp_sec` unchanged |
 | `RejectsNonFiniteMeasurementsWithoutMutatingState` | NaN accel, Inf vision position | `kInvalidMeasurement`; no mutation |
 | `MeetsRealTimeLatencyBudget` | 10,000 Predict+Update cycles, inputs built outside the timed region | prints p50/p95/p99; `p99 < 50,000 ns` **only when `NDEBUG`** (Release) |
+| `RejectsNonPositiveDefiniteInnovationWithoutMutatingState` | vision `pos_covariance = −I`, so `S = −0.5·I` (finite but negative definite) | `kNumericalInstability`; no mutation |
+| `PoseHistoryTest.InterpolatesBetweenBracketingPoses` | poses at t = 1 (0°) and t = 2 (90° about z), query t = 1.5 | position is the midpoint; orientation within 1e-9 rad of 45° |
+| `PoseHistoryTest.ReturnsExactPoseOnTimestampHit` | query on a stored timestamp | the stored pose, unchanged |
+| `PoseHistoryTest.ReturnsNulloptOutsideRange` | empty buffer; queries before oldest / after newest | `std::nullopt` (no extrapolation) |
+| `PoseHistoryTest.RejectsOutOfOrderAndNonFinitePush` | older, duplicate and NaN pushes | `kOutOfOrderTimestamp` ×2, `kInvalidMeasurement`; `size()` stays 1 |
+| `PoseHistoryTest.OverwritesOldestWhenFull` | 522 pushes into 512 slots; query t = 511.5 | `size() == 512`; t = 5 overwritten; the query that **straddles the physical wrap** interpolates correctly |
+| `PoseHistoryTest.ReturnsNulloptForNonFiniteQueryTime` | `Query(NaN)` | `std::nullopt` (this test found a real bug, §16) |
 
 Principles:
 - **Deterministic seeds** (`mt19937(42)`), so CI is reproducible.
 - **Property-style checks** (symmetry, PSD, no mutation) rather than hard-coded numbers.
 - **Debug and Release have different jobs:** Debug + sanitizers *find bugs*; Release *measures speed*. Under sanitizers the latency loop still runs, as a memory-safety exercise.
 
-Planned (Phase 1 remainder):
-- a `kNumericalInstability` test (needs an `isPositive()` guard, §15);
-- `Skew`/`ExpSO3` property tests;
-- `PoseHistory` tests.
+Every `Status` path now has a test. Planned: `Skew`/`ExpSO3` property tests (e.g. `Skew(a)·b == a × b`, `ExpSO3` of a known axis-angle).
 
 ---
 
 ## 13. Results
 
 ### 13.1 Unit tests
-4/4 pass in Debug+ASan/UBSan and in Release, locally (arm64) and in CI (x86_64).
+11/11 pass in Debug+ASan/UBSan locally (arm64) and in CI (x86_64).
 
 ### 13.2 Latency (Release, local)
 | Host | Build | p50 | p95 | p99 |
 |---|---|---|---|---|
-| Apple Silicon Mac, Docker Linux VM (arm64), Ubuntu 22.04, gcc 11 | Release `-O3` (+`-march=native` at the time) | 958 ns | 1,250 ns | 1,292 ns |
+| Apple M4 Pro, Dev Container (Ubuntu 22.04 arm64, gcc 11), Dec 22 | Release `-O3` (current default) | 959 ns | 1,042 ns | **1,250 ns** |
+| Same host, Dec 21 | Release `-O3 -march=native` | 958 ns | 1,250 ns | 1,292 ns |
 
-About 39× under the 50 µs budget. **Re-measure** with the current default flags (`-O3`, no `-march=native`) before publishing the README row. For comparison, Debug+sanitizers measured p99 ≈ 132 µs, about 100× slower.
+About 40× under the 50 µs budget. `-march=native` makes no measurable difference at these matrix sizes, which supports leaving it off by default (§14). For comparison, Debug+sanitizers measured p99 ≈ 132 µs, about 100× slower.
 
 ### 13.3 EuRoC MH_01_easy replay
 | Configuration | Events | Rejected | Position RMSE |
@@ -554,6 +593,10 @@ About 39× under the 50 µs budget. **Re-measure** with the current default flag
 
 - The RMSE is evaluated after IMU steps only, against interpolated ground truth, over 184 s of flight.
 - The 6.5× degradation without bias compensation is the motivation for bias states (§15).
+
+![Foxglove: EKF estimate vs ground truth on EuRoC MH_01](docs/media/foxglove_euroc.png)
+
+*Foxglove view of `mh01.mcap`. The x and y position plots cover the full 182 s run: the thick orange line is Vicon ground truth, the thin blue line the ESKF estimate. They overlap to within a few centimetres throughout.*
 
 ---
 
@@ -592,9 +635,9 @@ About 39× under the 50 µs budget. **Re-measure** with the current default flag
 |---|---|---|
 | **No IMU bias states** (9-state) | Real IMUs drift; the RMSE goes 4.7 → 30.8 cm without the ground-truth bias crutch | 15-state ESKF: add `δb_a`, `δb_g` (random walk), extend F and Q |
 | **No ESKF reset Jacobian** after injection | Slight covariance inconsistency for large δθ | `P ← G·P·Gᵀ` with `G(θ,θ) = I − ½[δθ]×` |
-| `ldlt.info()` doesn't catch an **indefinite S** | `kNumericalInstability` is practically unreachable; it can't be tested | Add `!ldlt.isPositive()` to the guard (W2-D1) |
 | **Position-only** vision update | Yaw is weakly observable; the orientation part of a pose measurement is unused | Full 6-DoF pose update (`H` on δθ, rotation residual via `Log(q_meas ⊗ q̂⁻¹)`) |
-| **No measurement delay handling** | A late camera frame (t < last IMU) is rejected | `PoseHistory` ring buffer + interpolation (W2-D2); later, state augmentation (MSCKF-style) |
+| **No measurement delay handling** | A late camera frame (t < last IMU) is rejected | `PoseHistory` (§5.7) now provides interpolated past poses; using them for delayed updates needs state augmentation (MSCKF-style) or buffered re-propagation |
+| `PoseHistory` capacity is a compile-time constant | 512 poses ≈ 2.5 s at 200 Hz; longer look-backs are impossible | Template parameter or constructor-sized buffer (allocated once) if Phase 2 needs more |
 | `initialized_` **is never checked** | Calling Predict before Initialize integrates from defaults | Return a status (e.g. `kNotInitialized`) or assert |
 | **First-order** F and Q discretization | Small errors at low IMU rates or high rotation rates | Exact `Exp(−ω dt)`, closed-form Q, RK4/midpoint integration |
 | `NoiseParams` **hard-coded** (no setter) | No tuning per IMU (EuRoC: accel ~2e-3 m/s²/√Hz, gyro ~1.7e-4 rad/s/√Hz) | Constructor/setter; noise densities in continuous units |
@@ -623,30 +666,35 @@ About 39× under the 50 µs budget. **Re-measure** with the current default flag
 | clang-tidy couldn't find `mcap/writer.hpp` | That file wasn't in the non-MCAP `compile_commands.json` | Lint against an MCAP-enabled build (`build-tidy`) |
 | EuRoC "0 rows" in the container | `/data` mount added after the container was created | **Rebuild Container** |
 | Builder stage couldn't write `build/` | `WORKDIR` created `/workspace` as root | `mkdir` + `chown` in the `dev` stage |
+| `kNumericalInstability` was unreachable | Pivoted LDLT factors an indefinite `S` and still reports `Success` | Also check `!ldlt.isPositive()`; test with a negative-definite `R` |
+| Every healthy update returned `kNumericalInstability` | Guard written as `if (ldlt.isPositive())` | A guard clause describes the **bad** case: `if (!ldlt.isPositive())` |
+| `Query(NaN)` returned a NaN pose *with a value* | All NaN comparisons are false, so the range check passed; the search ended at `lo = 0`, and `At(lo − 1)` wrapped (unsigned) to slot 511. No crash, so sanitizers were silent. | Reject non-finite `t` first; caught **test-first** by `ReturnsNulloptForNonFiniteQueryTime` |
+| `[[nodiscard]]`/`const` in the wrong place | Attribute goes before the return type; `const` after `)` means "doesn't modify the object" | `[[nodiscard]] std::optional<T> Query(double t) const;` |
 
 ---
 
 ## 17. Status and next steps
 
-### 17.1 Done (as of Dec 21, 2026)
-- **ESKF implemented by hand:** guards, Predict (strapdown + F/Q), UpdateVision (LDLT, Joseph, symmetrize). 4/4 tests pass.
-- **CI:** all 5 jobs green on `main`.
-- **EuRoC MH_01** replayed with 0 rejections at 4.73 cm RMSE; `mh01.mcap` written.
-- **Packaging:** install/export, plus optional MCAP and Docker runtime image builds.
-- **AWS (W1-D5):** project console with MFA, $200 budget with alerts, G/VT quota cases opened in **us-east-2** (on-demand 179788969600986, spot 179788955800416). Upgrade from the Free plan to Paid (and set a $200 spend limit) before the W5 GPU smoke test.
-- **ROADMAP:** W1-D1, W1-D2, W1-D3, W1-D5 and W2-D3 ticked.
+### 17.1 Phase 1: done (Dec 22, 2026)
+- **ESKF written by hand:** guards, Predict (strapdown + F/Q), UpdateVision (LDLT with an `isPositive()` guard, Joseph form, symmetrize).
+- **`PoseHistory`:** ring buffer and lerp/slerp `Query(t)` for Phase 2 deskewing (§5.7).
+- **Tests:** 11/11, covering every `Status` path; CI green (5 jobs).
+- **Results:** Release p99 1,250 ns (40× under budget); EuRoC MH_01 at 4.73 cm RMSE; Foxglove screenshot in the README.
+- **Packaging verified:** a separate consumer project built and ran against `ekf_core` via both `find_package` (after `cmake --install`) and `FetchContent` (local source).
+- **Decisions:** one repo per phase, consuming `ekf_core` via `FetchContent` pinned to a tag (W2-D6).
+- **AWS (W1-D5):** project console with MFA, $200 budget with alerts, G/VT quota cases opened in **us-east-2** (on-demand 179788969600986, spot 179788955800416). Upgrade from the Free plan to Paid (with a $200 spend limit) before the W5 GPU smoke test.
+- **ROADMAP:** every Phase 1 deliverable ticked except W2-D5, which closes with the tag.
 
-### 17.2 Remaining for Phase 1 (≈ 2.5–3.5 h)
-1. **W2-D4:** open `mh01.mcap` in Foxglove (3D panel: `/ekf/pose` + `/groundtruth/pose`, display frame `world`, history size raised; optional Plot panel). Save the screenshot to `docs/media/foxglove_euroc.png`.
-2. **W1-D4:** re-run `./build-release/test_ekf`, then put p50/p95/p99 and the EuRoC RMSE in the README Benchmarks table.
-3. **W2-D1:** add `|| !ldlt.isPositive()` to the UpdateVision guard, plus a test that feeds a non-PD `pos_covariance` and expects `kNumericalInstability`.
-4. **W2-D2:** `PoseHistory` ring buffer + `Query(t)` (lerp position, slerp orientation) + tests.
-5. **W2-D6:** record the repo-topology decision in the ROADMAP Open Decisions table.
-6. **W2-D5:** tag and push **`v0.2.0`**.
-7. **Phase 1 exit check;** then the deep-study session (src, maths, Docker, CMake).
+### 17.2 Closing Phase 1
+1. **W2-D5:** once CI is green on the final commit, tag and push **`v0.2.0`**.
 
-### 17.3 Housekeeping
-- Commit today's documentation and ROADMAP updates.
+### 17.3 Next: Phase 2, W3 (`lidar-camera-calib`)
+- **W3-D1:** new repo whose CI builds against `ekf_core v0.2.0` via `FetchContent`.
+  - **Risk:** this repo uses **SHA-256** object IDs (which already broke `actions/checkout`) and is **private**, so a `GIT_REPOSITORY` fetch may fail and would need a token in CI. Fallbacks: make `ekf-fusion-engine` public (it is a portfolio piece), and/or fetch the tag's source tarball by `URL` instead of `git`.
+- **W3-D2:** deskew module using `PoseHistory::Query`.
+- **Deep study:** fold it into the work (reading Sophus' `interpolate()` alongside `Query`) rather than a separate day, to protect the schedule.
+
+### 17.4 Housekeeping
 - Keep `~/Downloads/machine_hall.zip` (it holds MH_02–05); delete `~/Downloads/euroc_tmp/`.
 
 ---

@@ -34,7 +34,7 @@ PLACEMENTS = [
     ("4.1 Reference frames", "03_frames_time",
      "Time representation through the pipeline, and the two reference frames."),
     ("5.1 Public API", "04_api_classes",
-     "ekf_core public interface: the estimator, its measurement types, Status codes and helpers."),
+     "ekf_core public interface: the estimator, its measurement types, Status codes, helpers and PoseHistory."),
     ("5.4 Guard order", "09_event_timeline",
      "Event timing rules: IMU before vision on equal timestamps; late data is rejected without "
      "touching the state."),
@@ -52,7 +52,7 @@ PLACEMENTS = [
     ("10.1 Dockerfile stages", "12_docker_devcontainer",
      "Docker stages and the Dev Container's bind mounts."),
     ("11. Continuous integration", "13_ci_jobs", "CI jobs triggered on every push."),
-    ("17. Status and next steps", "14_phase1_status", "Phase 1 progress and the next-session order."),
+    ("17. Status and next steps", "14_phase1_status", "Phase 1 completion and what comes next."),
 ]
 # The ```mermaid block inside the Markdown is replaced by this pre-rendered diagram.
 MERMAID_BLOCK_DIAGRAM = ("02_components",

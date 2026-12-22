@@ -1,14 +1,19 @@
 flowchart LR
   classDef done fill:#d1fae5,stroke:#059669,color:#064e3b
   classDef todo fill:#fef3c7,stroke:#d97706,color:#78350f
-  subgraph DONE["Done (Dec 21)"]
+  subgraph DONE["Phase 1 done (Dec 22)"]
     A1["W1-D1 ESKF implemented"]:::done
     A2["W1-D2 CI green"]:::done
     A3["W1-D3 EuRoC replay"]:::done
-    A4["W1-D5 AWS + quotas"]:::done
-    A5["W2-D3 CI lint/tidy/san"]:::done
+    A4["W1-D4 README benchmarks"]:::done
+    A5["W1-D5 AWS + quotas"]:::done
+    B1["W2-D1 instability guard + test"]:::done
+    B2["W2-D2 PoseHistory"]:::done
+    B3["W2-D3 CI lint/tidy/san"]:::done
+    B4["W2-D4 Foxglove screenshot"]:::done
+    B6["W2-D6 topology decision"]:::done
   end
-  subgraph NEXT["Next session, in order"]
-    B1["W2-D4 Foxglove screenshot"]:::todo --> B2["W1-D4 README benchmarks"]:::todo --> B3["W2-D1 instability guard + test"]:::todo --> B4["W2-D2 PoseHistory"]:::todo --> B5["W2-D6 topology decision"]:::todo --> B6["W2-D5 tag v0.2.0"]:::todo --> B7["Deep-study session"]:::todo
+  subgraph NEXT["Next, in order"]
+    C1["W2-D5 tag v0.2.0"]:::todo --> C2["W3-D1 lidar-camera-calib repo + FetchContent"]:::todo --> C3["W3-D2 deskew with PoseHistory"]:::todo
   end
   DONE --> NEXT

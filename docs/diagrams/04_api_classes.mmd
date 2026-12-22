@@ -45,3 +45,21 @@ classDiagram
   StateEstimator ..> Status : returns
   StateEstimator *-- NoiseParams : owns
   StateEstimator ..> so3_hpp : uses
+  class StampedPose {
+    +double timestamp_sec
+    +Vector3d p_world
+    +Quaterniond q_world_body
+  }
+  class PoseHistory {
+    +kCapacity = 512
+    +Push(StampedPose) Status
+    +Query(t) optional~StampedPose~
+    +size() size_t
+    +empty() bool
+    -array~StampedPose,512~ buffer_
+    -size_t head_
+    -size_t size_
+    -At(i) StampedPose
+  }
+  PoseHistory *-- StampedPose : stores
+  PoseHistory ..> Status : returns
