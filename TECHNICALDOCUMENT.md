@@ -33,6 +33,8 @@ How it relates to the other docs:
 17. [Status and next steps](#17-status-and-next-steps)
 18. [Glossary](#18-glossary)
 19. [References](#19-references)
+20. [Appendix A: Toolchain walkthrough (study notes)](#20-appendix-a-toolchain-walkthrough-study-notes)
+21. [Appendix B: Filter walkthrough (study notes)](#21-appendix-b-filter-walkthrough-study-notes)
 
 ---
 
@@ -690,7 +692,7 @@ About 40× under the 50 µs budget. `-march=native` makes no measurable differen
 
 ### 17.3 Next: Phase 2, W3 (`lidar-camera-calib`)
 - **W3-D1:** new repo whose CI builds against `ekf_core v0.2.0` via `FetchContent`.
-  - **Risk:** this repo uses **SHA-256** object IDs (which already broke `actions/checkout`) and is **private**, so a `GIT_REPOSITORY` fetch may fail and would need a token in CI. Fallbacks: make `ekf-fusion-engine` public (it is a portfolio piece), and/or fetch the tag's source tarball by `URL` instead of `git`.
+  - **Resolved Dec 23:** `ekf-fusion-engine` is now **public**, and the `v0.2.0` tarball (`https://github.com/jamersoncolby/ekf-fusion-engine/archive/refs/tags/v0.2.0.tar.gz`) downloads without a token. Fetch it with `FetchContent_Declare(ekf_core URL ...)` rather than `GIT_REPOSITORY`, which avoids the SHA-256 git problem entirely (Appendix A.4).
 - **W3-D2:** deskew module using `PoseHistory::Query`.
 - **Deep study:** fold it into the work (reading Sophus' `interpolate()` alongside `Query`) rather than a separate day, to protect the schedule.
 
@@ -727,3 +729,260 @@ About 40× under the 50 µs budget. `-march=native` makes no measurable differen
 - Eigen documentation: *Aliasing*, *Common pitfalls* (`auto`), *Alignment issues*.
 - Foxglove: MCAP specification; `foxglove.PoseInFrame` schema.
 - Study code (local, `../study_src/`): Sophus, manif, kalman, robot_localization, msckf_vio, open_vins, ethzasl_msf, FAST_LIO, VINS-Fusion, ORB_SLAM3, basalt.
+
+---
+
+## 20. Appendix A: Toolchain walkthrough (study notes)
+
+Line-by-line notes from the Dec 23, 2026 study session on the build toolchain, written for someone coming from MATLAB/Simulink. Sections 9–11 describe *what* the toolchain is; this appendix explains *how it works and why*. Each part ends with what the next repo (`lidar-camera-calib`, W3-D1) keeps, changes or drops, plus self-check questions with answers.
+
+### A.1 CMake ([CMakeLists.txt](CMakeLists.txt))
+
+**CMake doesn't compile anything; it generates a build recipe.** It runs in two phases:
+
+| Phase | Command | What happens | Output |
+|---|---|---|---|
+| Configure | `cmake -B build -G Ninja ...` | Reads `CMakeLists.txt`, finds compilers and packages, evaluates options | `build.ninja`, `CMakeCache.txt`, `compile_commands.json` |
+| Build | `cmake --build build` | Ninja compiles only what changed, then links | `.o` files, `libekf_core.a`, executables |
+
+*MATLAB analogy:* Simulink code generation writes a makefile from the model and config set; `make` then compiles. CMake plays the first role, Ninja the second.
+
+- **`CMakeCache.txt` remembers `-D` options** per build folder. Each `build-*` folder is an independent configuration that shares only the source.
+- **Editing `CMakeLists.txt` re-runs configure automatically** on the next build (`[0/1] Re-running CMake...`). Editing a `.cpp` file only rebuilds.
+- **Header (lines 1–7):** `project(... VERSION 0.2.0)` is the package version consumers ask for. `CXX_STANDARD 17` + `REQUIRED` + `EXTENSIONS OFF` means exactly `-std=c++17` (not `gnu++17`). `EXPORT_COMPILE_COMMANDS` writes the per-file compile commands that clangd and clang-tidy (`-p build-tidy`) read.
+- **Top-level check (lines 9–15):** `CMAKE_SOURCE_DIR == PROJECT_SOURCE_DIR` only when this repo *is* the build. The single `if(EKF_IS_TOP_LEVEL)` at line 72 decides whether the CLI, tests and install rules are built, so a consumer gets only the library. (The sanitizer `if` at line 62 is separate: it decides *how* `ekf_core` is compiled, not *what* is built.)
+- **Options (lines 17–21):** `option(NAME "help" DEFAULT)`, set with `-DNAME=ON`. The defaults are the safe choice.
+
+**Targets** are the core idea: a target is a library or executable, and every `target_*` command attaches a property to one. *Who* a property applies to is set by a keyword:
+
+| Keyword | Applies to `ekf_core` | Passed to targets that link it | Use it when |
+|---|:---:|:---:|---|
+| `PRIVATE` | ✓ | ✗ | Only needed to build my `.cpp` files |
+| `PUBLIC` | ✓ | ✓ | My **headers** need it, so my users need it too |
+| `INTERFACE` | ✗ | ✓ | I build nothing (header-only), but users need it |
+
+| Lines | Setting | Keyword | Why |
+|---|---|---|---|
+| 39–43 | `include/` directory | PUBLIC | Users `#include "ekf_core/..."` |
+| 44 | Eigen | PUBLIC | The headers use `Eigen::Vector3d` |
+| 45 | `cxx_std_17` | PUBLIC | The headers use `std::optional`, `[[nodiscard]]` |
+| 48–52 | `-Wall -Werror`, `-O3` | PRIVATE | My strictness must not break a consumer's build |
+| 57 | `-march=native` | PUBLIC | It changes Eigen's memory layout; every target must agree (PRIVATE caused the x86 exit-139 crash) |
+| 63–66 | sanitizers | PUBLIC inside `BUILD_INTERFACE` | Test executables need the runtime too, but it must never ship |
+
+- `STATIC` produces `libekf_core.a`, copied into whatever links it (no runtime dependency). The `ekf_core::ekf_core` alias gives consumers one name for both `find_package` and `FetchContent`. `find_package(Eigen3 ... NO_MODULE)` uses Eigen's own config file ("config mode").
+- **Generator expressions** `$<...>` are evaluated per configuration at generate time: `$<$<CONFIG:Release>:-O3>`, and `$<BUILD_INTERFACE:...>` / `$<INSTALL_INTERFACE:...>` for the include path, which differs between the source tree (`/workspace/include`) and an install (`<prefix>/include`).
+- **The MCAP block (lines 83–101) is a `FetchContent` example:** it downloads headers at a pinned tag at configure time. `FetchContent_Populate` only downloads; `FetchContent_MakeAvailable` also runs the fetched project's `CMakeLists.txt`, which is what consuming `ekf_core` needs.
+- **Install/export (lines 115–142)** produces the package that `find_package(ekf_core 0.2)` loads: the library, the headers, a targets file (`ekf_core::ekf_core` = this `.a` + include dirs + Eigen), a config file (re-finds Eigen with `find_dependency`, then loads the targets) and a version file (`SameMinorVersion`: 0.2 accepts 0.2.x, not 0.3). *MATLAB analogy:* packaging a toolbox with its version and required toolboxes.
+
+**For W3-D1:** keep the header, top-level check, options, warnings (PRIVATE), the `-march` rule, sanitizers and GoogleTest. Change the project/library names and sources. Drop MCAP and install/export for now. Add `FetchContent_Declare(ekf_core URL <v0.2.0 tarball>)` + `FetchContent_MakeAvailable(ekf_core)` and link `ekf_core::ekf_core` (PUBLIC if the new library's headers include `ekf_core` headers).
+
+**Self-check**
+1. *Edit `src/pose_history.cpp` vs add a new `.cpp`?* Edit: build only. New file: it is added to `CMakeLists.txt`, which triggers an automatic reconfigure on the next build.
+2. *`calib_core`'s headers include `ekf_core/pose_history.hpp`. PUBLIC or PRIVATE?* PUBLIC: users of `calib_core` then need `ekf_core`'s include path and Eigen too.
+3. *Why are the warnings PRIVATE but `-march=native` PUBLIC?* Warnings only govern my own code; `-march` changes the memory layout of shared Eigen types, so all targets must match.
+4. *Does a consumer build `test_ekf`?* No: `if(EKF_IS_TOP_LEVEL)` (line 72) excludes it.
+
+### A.2 Docker ([docker/Dockerfile](docker/Dockerfile))
+
+- **Image:** a frozen filesystem with tools installed (the MATLAB installation). **Container:** a running instance (a MATLAB session); changes vanish unless they're in a mounted folder.
+- **Layers and the cache:** each instruction is a layer. Docker reuses a layer if that instruction and everything above it are unchanged; once one layer changes, every later layer in that stage rebuilds. So things that rarely change go at the top and source code at the bottom.
+- **Multi-stage build:** each `FROM` starts a stage. `dev` (tools, ~1 GB) → `builder` (inherits `dev`, adds source, compiles) → `runtime` (**fresh** Ubuntu + one binary, ~80 MB). Choose one with `--target`. *Analogy:* full MATLAB vs a deployed app on the MATLAB Runtime.
+
+| Lines | What | Why |
+|---|---|---|
+| 6 | `DEBIAN_FRONTEND=noninteractive` | Prevents `apt` prompts from hanging the build |
+| 9–21 | One `RUN`: update, install, clean up | Cleaning in a *later* `RUN` can't shrink the image: the earlier layer still holds the files |
+| 10–19 | Packages | Compiler, CMake, Ninja, gdb, clang tools; Eigen and GoogleTest satisfy `find_package` |
+| 24–31 | `devuser`, UID 1000; `/workspace` owned by it | Files written into the mounted repo aren't root-owned on the Mac |
+| 40–43 | `ARG USERNAME` re-declared in `builder` | **ARGs don't carry across stages** (`ENV` persists into the running container; `ARG` exists only during the build) |
+| 43 | `COPY . /workspace` | A **snapshot** of the build context, filtered by [.dockerignore](.dockerignore) (no `.git`, `build-*`, `*.mcap`) |
+| 50–57 | `runtime` | Only `libstdc++6` is needed: Eigen is header-only and `ekf_core` is static, so both are compiled into the binary. `ENTRYPOINT` makes the image behave like `ekf_cli` |
+
+**For W3-D1:** keep the `dev` stage, user setup and cleanup pattern, the builder/runtime pattern and `.dockerignore`. Add packages such as `libopencv-dev` / `libpcl-dev` (slower first build). Change the binary name.
+
+**Self-check**
+1. *Why not clean up in a separate final `RUN`?* The files remain in the earlier layer, so the image doesn't shrink.
+2. *Why doesn't `runtime` need Eigen or `libekf_core.a`?* Both are compiled into the binary (header-only; static).
+3. *Edit a `.cpp`, rebuild `runtime`: what re-runs?* `dev`: cached (no source in it). `builder`: `COPY` and the CMake `RUN` re-run. `runtime`: `FROM` + apt cached; `COPY --from=builder` re-runs because the binary changed.
+4. *How does `/workspace` get the source in the Dev Container vs `builder`?* Dev Container: a live **bind mount** (edits appear instantly, `build/` persists on the Mac). `builder`: a `COPY` snapshot frozen at image build time.
+
+### A.3 Dev Container ([.devcontainer/devcontainer.json](.devcontainer/devcontainer.json))
+
+| Lines | Setting | Meaning |
+|---|---|---|
+| 3–7 | `build` | Build `docker/Dockerfile` from the repo root and stop at the `dev` stage |
+| 8 | `remoteUser` | Terminal and editor run as `devuser` |
+| 9–10 | `workspaceFolder` / `workspaceMount` | Bind-mount the repo at `/workspace`; `consistency=cached` trades a tiny delay for faster file I/O on macOS |
+| 13 | `initializeCommand` | Runs **on the Mac** before the container is created, so the mount source `~/datasets` exists |
+| 14–16 | `mounts` | `~/datasets` (Mac) → `/data` (container); datasets stay outside the repo |
+| 19–31 | extensions + settings | clangd (reads `compile_commands.json`, shows clang-tidy live), CMake Tools, test adapter; Ninja; no auto-configure |
+
+**Rebuild Container** is needed when anything fixed at creation changes: Dockerfile packages, mounts, user, extensions. Source edits never need it.
+
+**Self-check**
+1. *Add `libopencv-dev` to the Dockerfile: what's needed?* Rebuild the container (the package is baked into the image). Then add `find_package(OpenCV)` and link it in `CMakeLists.txt`; the next build reconfigures automatically.
+2. *KITTI is in `~/datasets/kitti` on the Mac. What path does the code use?* `/data/kitti/...`, made possible by the mount on line 15.
+3. *Why does `initializeCommand` run on the Mac?* The mount source is a Mac folder that must exist before the container is created; from inside it would be too late, and the container can't create Mac folders outside its mounts.
+
+### A.4 Continuous integration ([.github/workflows/ci.yml](.github/workflows/ci.yml))
+
+- Every run gets **brand-new machines**: CI proves the project builds from scratch, not just on the developer's Mac.
+- **Triggers:** pushes to `main`, tags `v*`, pull requests into `main`.
+- **Jobs run in parallel and independently**; steps within a job run in order, and any non-zero exit fails that job. A red pipeline means *at least one* job failed: read which one.
+- `runs-on` is the VM; `container: ubuntu:22.04` runs the steps inside a plain Ubuntu container (same OS as `dev`).
+- `env: APT_PACKAGES` is shared by four jobs and **must be kept in sync with the Dockerfile by hand**.
+
+| Job | Enforces | Past failure |
+|---|---|---|
+| `build-and-test` | Debug + ASan/UBSan build; all tests pass | exit 8: latency assert in Debug |
+| `lint` | `clang-format --dry-run --Werror`; clang-tidy with warnings as errors | exit 123: unformatted code; missing MCAP header for tidy |
+| `benchmark` | Release p50/p95/p99 in the run summary; `continue-on-error`, so informational only (shared runners are noisy) | |
+| `mcap-build` | MCAP build + smoke run (`test -s`: file exists and is non-empty) | exit 139: `-march=native` ABI mismatch |
+| `docker-runtime-check` | `--target runtime` builds and runs (on the bare VM, because it needs Docker) | SHA-256 checkout failure |
+
+**The SHA-256 story:** `actions/checkout` fetches with git, which failed on 64-character commit IDs. In jobs 1–4 git isn't installed yet inside the bare container, so checkout falls back to a tarball and works. Job 5 downloads the tarball explicitly with `curl` and `github.token`.
+
+**`github.token` only reads the repo the workflow belongs to.** A secret needed by CI must be stored as a GitHub repository secret; a developer's local shell configuration is invisible to CI.
+
+**For W3-D1:** keep the triggers, `APT_PACKAGES`, `build-and-test`, `lint`, and later the runtime check. Drop `benchmark` and `mcap-build` for now. Fetch `ekf_core` by **tarball URL** (`https://github.com/jamersoncolby/ekf-fusion-engine/archive/refs/tags/v0.2.0.tar.gz`). The repo was made public on Dec 23, so this needs neither git (avoiding SHA-256) nor a token.
+
+**Self-check**
+1. *Push unformatted code: which job fails, and does `build-and-test` run?* `lint` fails. `build-and-test` still runs and passes (independent job; formatting doesn't affect compilation). The pipeline shows red overall.
+2. *Why can't `benchmark` turn the pipeline red?* `continue-on-error: true`, deliberately, because shared runners give noisy timings; the official numbers are local.
+3. *Why would `GIT_REPOSITORY` fail in the new repo's CI, and what's the fix?* Two reasons: the repo was private (and `github.token` can't read another repo), and it uses SHA-256 object IDs, which older git and tooling mishandle. Fix: make it public and fetch the tag's tarball by `URL`.
+
+---
+
+## 21. Appendix B: Filter walkthrough (study notes)
+
+Notes from the Dec 23, 2026 evening study session: `ekf_core`'s filter read top to bottom, with MATLAB equivalents, worked numbers and self-check questions with corrected answers. Section 6 gives the maths compactly; this appendix builds the intuition behind it.
+
+**To revisit:** E4 was done at the end of a long day; work through its worked examples again by hand. E5 (`PoseHistory` re-read) and the optional E6 (re-implement the ESKF as a ~40-line MATLAB script and compare against `mh01.csv`) are still open.
+
+### B.1 The state (E1) ([state_estimator.hpp](include/ekf_core/state_estimator.hpp))
+
+| Member | Size | Meaning | MATLAB |
+|---|---|---|---|
+| `x_` (0–2) | 3 | `p_world`, metres | `x(1:3)` |
+| `x_` (3–5) | 3 | `v_world`, m/s | `x(4:6)` |
+| `x_` (6–8) | 3 | rotation vector: a **mirror** of the orientation | `x(7:9)` |
+| `q_world_body_` | 4 | **The authoritative orientation**: rotates body vectors into the world frame | `quaternion` |
+| `P_` | 9×9 | Covariance of the **error** `[δp, δv, δθ]`, not of `x` itself | `P` |
+
+- **Error-state idea:** the filter keeps a best guess (the nominal state) and a description of how wrong it might be (`P_`). Position and velocity errors are plain differences; orientation error is a small rotation `δθ` (3 numbers), because quaternions can't be subtracted.
+- **Why 9×9 and not 10×10:** a unit quaternion has 4 numbers but only 3 degrees of freedom (|q| = 1). A 4×4 covariance over it would be singular in the direction that breaks the constraint; 3 numbers for 3 degrees of freedom keep `P` full-rank.
+- **Why `x(7:9)` exists:** it is the interface in both directions. `Initialize()` reads the starting orientation from it (`q = ExpSO3(x0(7:9))`), `state()` exposes it to `ekf_cli` and the tests, and Predict/Update rewrite it after every change of `q`.
+- **Eigen syntax:** `x_.segment<3>(6)` = 3 elements from 0-based index 6 = MATLAB `x(7:9)`; `<3>` is a compile-time length (fixed size, no allocation). `P_.block<3,3>(r,c)` = `P(r+1:r+3, c+1:c+3)`.
+- **Inputs:** `linear_accel` is **specific force** in the body frame: acceleration minus gravity, so a level IMU at rest reads about +9.81 up. `angular_vel` is the body rate (rad/s). Vision `position` is in the world frame (m); `pos_covariance` is in m².
+
+**Self-check**
+1. *At rest and level (`R = I`, `f = (0,0,9.81)`), what is `a_world = R·f + g`?* `(0,0,9.81) + (0,0,−9.81) = 0`. Correct, because the body isn't accelerating: the accelerometer feels the table's push, and adding `g` cancels it. Without `+ g`, position error would be ½·9.81·t², about 490 m after 10 s.
+2. *`P_(0,0) = 0.01` means?* It is a **variance** (m²), not σ: σ = √0.01 = 0.1 m = 10 cm, so the x-position error is within ±10 cm with about 68% probability. Off-diagonal entries are covariances between errors.
+3. *Why a 3-number `δθ` rather than the quaternion's 4?* See "Why 9×9" above.
+4. *Why does `x(7:9)` exist if `q` is authoritative?* It is the input/output interface (see above).
+
+### B.2 Predict part 1: strapdown integration (E2) ([state_estimator.cpp:37-45](src/state_estimator.cpp#L37-L45))
+
+```matlab
+dt = t_imu - t_last;
+R  = rotmat(q, 'point');              % body -> world
+a  = R*f_body + [0;0;-9.81];          % true acceleration, world frame
+p  = p + v*dt + 0.5*a*dt^2;           % constant-acceleration kinematics (uses the OLD v)
+v  = v + a*dt;
+q  = normalize(q * quaternion(w_body'*dt, 'rotvec'));
+x(7:9) = rotvec(q);
+```
+
+- **The order of p and v matters:** position uses the old velocity, matching `p₀ + v₀t + ½at²`. Swapping the lines gives `v₀dt + 1.5·a·dt²`, which counts the acceleration three times over.
+- **Right multiplication `q ⊗ Δq`:** the gyro measures ω about the body's **own** axes, and the right-hand factor of a quaternion product is applied in the left factor's body frame (an *intrinsic* rotation). `Δq ⊗ q` would rotate about the fixed world axes.
+- **`.normalized()`** applies to the whole product, i.e. the new orientation. It does **not** remove rotation: every valid rotation has |q| = 1, and the angle is encoded inside the components, `q = (cos θ/2, axis·sin θ/2)`. Normalizing removes accumulated rounding drift; a non-unit `q` would give a rotation matrix that also scales vectors, creating fake acceleration.
+- **Bias grows quadratically:** a constant accelerometer bias `b` is integrated twice: `δv = b·t`, `δp = ½·b·t²`. For `b = 0.05 m/s²`: 2.5 m after 10 s, 90 m after 60 s. With 20 Hz camera corrections the drift stays bounded, but the bias constantly pulls the estimate away: EuRoC RMSE is 30.8 cm without bias compensation vs 4.73 cm with it. The real fix is a 15-state filter that estimates the bias (§15).
+
+### B.3 Predict part 2: covariance propagation (E3) ([state_estimator.cpp:47-58](src/state_estimator.cpp#L47-L58))
+
+**`P = F·P·Fᵀ + Q` is the statistics rule `cov(A·x) = A·Σ·Aᵀ`, applied once per IMU step:**
+
+| Statistics rule | Line 58 |
+|---|---|
+| `A`, the linear map | `F`, the error-state Jacobian (entry (i,j) = how error *i* responds to error *j*) |
+| `x`, the random vector | the **error** `δx = [δp, δv, δθ]`, not the state `x_` |
+| `Σ` | the old `P` |
+| result | the new `P` |
+| (extra) | `+ Q`: new noise added this step |
+
+`F = I + A·dt`. As `dt → 0`, `F → I`: over 5 ms every error mostly persists. The off-diagonal blocks are the slow leaks:
+
+| Block | Code | Meaning |
+|---|---|---|
+| `F(p,v)` | `I·dt` | A velocity error becomes a position error |
+| `F(v,θ)` | `−R·[f]×·dt` | **A tilt error leaks gravity into the horizontal axes** |
+| `F(θ,θ)` | `I − [ω]×·dt` | The body-frame error rotates with the body |
+
+**Tilt example (the key intuition):** a level body (`f = (0,0,9.81)`) with a pitch error `δθ = (0, ε, 0)`:
+
+```
+f × δθ = (0,0,9.81) × (0,ε,0) = (−9.81ε, 0, 0)
+−R·[f]×·δθ = (+9.81ε, 0, 0)               ← fake horizontal acceleration
+
+1° tilt: ε = 0.0175 rad → 9.81 · 0.0175 = 0.172 m/s²
+         δp(10 s) = ½ · 0.172 · 10² ≈ 8.6 m      (vs 2.5 m for a 0.05 m/s² bias)
+```
+
+Attitude accuracy drives position accuracy, and the θ–v coupling in `P` is what lets position measurements correct tilt.
+
+**Q:** accelerometer noise σa gives a per-step velocity error σa·dt, so the variance is `σa²·dt²` (gyro likewise for δθ). The position block is zero: noise reaches position only through velocity, via `F(p,v)` on later steps. `P_vv` grows linearly and keeps feeding `P_pp`, so position variance grows faster than linearly (≈ t³) between corrections. (Textbooks use noise *density*, `σ²·dt`; the per-sample form here is a known simplification, §15.)
+
+### B.4 UpdateVision (E4) ([state_estimator.cpp:66-105](src/state_estimator.cpp#L66-L105))
+
+```matlab
+H  = [eye(3) zeros(3,6)];       % camera sees position only
+y  = z - x(1:3);                % residual: "how surprised am I?"
+S  = H*P*H' + R;                % = P(1:3,1:3) + R: expected spread of the residual
+K  = P*H'/S;                    % 9x3 gain; MATLAB's / solves, never inverts
+dx = K*y;                       % correction for all 9 error states
+x(1:6) = x(1:6) + dx(1:6);
+q  = normalize(q * quaternion(dx(7:9)','rotvec'));   % body-frame error: right multiply
+A  = eye(9) - K*H;
+P  = A*P*A' + K*R*K';  P = (P+P')/2;                 % Joseph form + symmetrize
+```
+
+- **The gain is a trust ratio.** In 1-D, `K = P/(P+R)`: an unsure prediction (P ≫ R) gives K → 1 (follow the camera); a noisy camera (R ≫ P) gives K → 0 (keep the prediction).
+- **Why `ldlt.solve(H*P).transpose()` equals `P·Hᵀ·S⁻¹`:** transposing (P and S are symmetric) gives `Kᵀ = S⁻¹·H·P`, i.e. solve `S·X = H·P`, then `K = Xᵀ`. No inverse is ever formed (AGENTS.md).
+
+**Worked example 1, 1-D fusion:**
+
+```
+P = 0.04 m² (σ = 20 cm, prediction)     R = 0.0004 m² (σ = 2 cm, camera)
+S = 0.04 + 0.0004 = 0.0404
+K = 0.04 / 0.0404 = 0.990
+P_new = (1 − 0.990) · 0.04 = 0.000396 m²   →   σ_new ≈ 1.99 cm
+```
+
+The filter moves 99% of the way towards the 10× more precise camera, and the fused result (1.99 cm) beats even the camera alone (2 cm): combining independent estimates always helps.
+
+**Worked example 2: how a position measurement corrects velocity** (2-state toy, `[p, v]`):
+
+```
+P = [ 0.04  0.02 ]      P(p,v) = 0.02: coupling built by F(p,v) during Predict
+    [ 0.02  0.03 ]
+H = [1 0],  R = 0.0004
+S = P(1,1) + R = 0.0404
+K = P·Hᵀ / S = [0.04; 0.02] / 0.0404 = [0.990; 0.495]
+
+Camera residual y = 0.10 m:
+dx = K·y = [0.099 m; 0.0495 m/s]   → velocity corrected by ~5 cm/s without being measured
+```
+
+With `P(p,v) = 0` the velocity gain would be 0, and the camera could never fix velocity. **Off-diagonal covariance is how unmeasured states get corrected.** Attitude is corrected the same way, through the `P(v,θ)` coupling built by `F(v,θ)`.
+
+**Self-check (corrected answers)**
+1. *1-D numbers?* See worked example 1.
+2. *How do velocity and attitude get corrected from position only?* Through the off-diagonal entries of `P` (worked example 2), not through the `x(7:9)` interface.
+3. *Why inject `δθ` by right multiplication?* `δθ` is defined in the body frame (as `F(θ,θ)` treats it), the same reason as the gyro increment in B.2.
+4. *Why doesn't UpdateVision advance `last_timestamp_sec_`?* The variable means "the time the state has been integrated to". An update corrects the state at the current time without moving it forward. Advancing the clock to a vision stamp of 0.0125 s would make the next Predict (IMU at 0.015 s) integrate 2.5 ms instead of 5 ms, losing motion on every frame (§5.4).
+
+### B.5 Two ideas to keep
+1. **Tilt error turns gravity into fake acceleration:** 1° gives about 8.6 m of position error in 10 s without corrections.
+2. **Off-diagonal covariance is how unmeasured states get corrected:** Predict builds the couplings, and Update uses them.
+

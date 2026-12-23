@@ -170,7 +170,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <div class="layout">
   <nav>
     <div class="brand">ekf-fusion-engine</div>
-    <div class="meta">Technical Document · 14 figures<br>generated 2026-12-22 12:43</div>
+    <div class="meta">Technical Document · 14 figures<br>generated 2026-12-23 16:31</div>
     <div class="toc">
 <ul>
 <li><a href="#contents">Contents</a></li>
@@ -256,6 +256,21 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 </li>
 <li><a href="#18-glossary">18. Glossary</a></li>
 <li><a href="#19-references">19. References</a></li>
+<li><a href="#20-appendix-a-toolchain-walkthrough-study-notes">20. Appendix A: Toolchain walkthrough (study notes)</a><ul>
+<li><a href="#a1-cmake-cmakeliststxt">A.1 CMake (CMakeLists.txt)</a></li>
+<li><a href="#a2-docker-dockerdockerfile">A.2 Docker (docker/Dockerfile)</a></li>
+<li><a href="#a3-dev-container-devcontainerdevcontainerjson">A.3 Dev Container (.devcontainer/devcontainer.json)</a></li>
+<li><a href="#a4-continuous-integration-githubworkflowsciyml">A.4 Continuous integration (.github/workflows/ci.yml)</a></li>
+</ul>
+</li>
+<li><a href="#21-appendix-b-filter-walkthrough-study-notes">21. Appendix B: Filter walkthrough (study notes)</a><ul>
+<li><a href="#b1-the-state-e1-state_estimatorhpp">B.1 The state (E1) (state_estimator.hpp)</a></li>
+<li><a href="#b2-predict-part-1-strapdown-integration-e2-state_estimatorcpp37-45">B.2 Predict part 1: strapdown integration (E2) (state_estimator.cpp:37-45)</a></li>
+<li><a href="#b3-predict-part-2-covariance-propagation-e3-state_estimatorcpp47-58">B.3 Predict part 2: covariance propagation (E3) (state_estimator.cpp:47-58)</a></li>
+<li><a href="#b4-updatevision-e4-state_estimatorcpp66-105">B.4 UpdateVision (E4) (state_estimator.cpp:66-105)</a></li>
+<li><a href="#b5-two-ideas-to-keep">B.5 Two ideas to keep</a></li>
+</ul>
+</li>
 </ul>
 </div>
 
@@ -296,6 +311,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <li><a href="#17-status-and-next-steps">Status and next steps</a></li>
 <li><a href="#18-glossary">Glossary</a></li>
 <li><a href="#19-references">References</a></li>
+<li><a href="#20-appendix-a-toolchain-walkthrough-study-notes">Appendix A: Toolchain walkthrough (study notes)</a></li>
+<li><a href="#21-appendix-b-filter-walkthrough-study-notes">Appendix B: Filter walkthrough (study notes)</a></li>
 </ol>
 <hr />
 <h2 id="1-objectives">1. Objectives</h2>
@@ -1630,7 +1647,7 @@ target_link_libraries(app PRIVATE ekf_core::ekf_core)
 <h3 id="173-next-phase-2-w3-lidar-camera-calib">17.3 Next: Phase 2, W3 (<code>lidar-camera-calib</code>)</h3>
 <ul>
 <li><strong>W3-D1:</strong> new repo whose CI builds against <code>ekf_core v0.2.0</code> via <code>FetchContent</code>.<ul>
-<li><strong>Risk:</strong> this repo uses <strong>SHA-256</strong> object IDs (which already broke <code>actions/checkout</code>) and is <strong>private</strong>, so a <code>GIT_REPOSITORY</code> fetch may fail and would need a token in CI. Fallbacks: make <code>ekf-fusion-engine</code> public (it is a portfolio piece), and/or fetch the tag's source tarball by <code>URL</code> instead of <code>git</code>.</li>
+<li><strong>Resolved Dec 23:</strong> <code>ekf-fusion-engine</code> is now <strong>public</strong>, and the <code>v0.2.0</code> tarball (<code>https://github.com/jamersoncolby/ekf-fusion-engine/archive/refs/tags/v0.2.0.tar.gz</code>) downloads without a token. Fetch it with <code>FetchContent_Declare(ekf_core URL ...)</code> rather than <code>GIT_REPOSITORY</code>, which avoids the SHA-256 git problem entirely (Appendix A.4).</li>
 </ul>
 </li>
 <li><strong>W3-D2:</strong> deskew module using <code>PoseHistory::Query</code>.</li>
@@ -1729,6 +1746,487 @@ target_link_libraries(app PRIVATE ekf_core::ekf_core)
 <li>Foxglove: MCAP specification; <code>foxglove.PoseInFrame</code> schema.</li>
 <li>Study code (local, <code>../study_src/</code>): Sophus, manif, kalman, robot_localization, msckf_vio, open_vins, ethzasl_msf, FAST_LIO, VINS-Fusion, ORB_SLAM3, basalt.</li>
 </ul>
+<hr />
+<h2 id="20-appendix-a-toolchain-walkthrough-study-notes">20. Appendix A: Toolchain walkthrough (study notes)</h2>
+<p>Line-by-line notes from the Dec 23, 2026 study session on the build toolchain, written for someone coming from MATLAB/Simulink. Sections 9–11 describe <em>what</em> the toolchain is; this appendix explains <em>how it works and why</em>. Each part ends with what the next repo (<code>lidar-camera-calib</code>, W3-D1) keeps, changes or drops, plus self-check questions with answers.</p>
+<h3 id="a1-cmake-cmakeliststxt">A.1 CMake (<a href="../CMakeLists.txt">CMakeLists.txt</a>)</h3>
+<p><strong>CMake doesn't compile anything; it generates a build recipe.</strong> It runs in two phases:</p>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Command</th>
+<th>What happens</th>
+<th>Output</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Configure</td>
+<td><code>cmake -B build -G Ninja ...</code></td>
+<td>Reads <code>CMakeLists.txt</code>, finds compilers and packages, evaluates options</td>
+<td><code>build.ninja</code>, <code>CMakeCache.txt</code>, <code>compile_commands.json</code></td>
+</tr>
+<tr>
+<td>Build</td>
+<td><code>cmake --build build</code></td>
+<td>Ninja compiles only what changed, then links</td>
+<td><code>.o</code> files, <code>libekf_core.a</code>, executables</td>
+</tr>
+</tbody>
+</table>
+<p><em>MATLAB analogy:</em> Simulink code generation writes a makefile from the model and config set; <code>make</code> then compiles. CMake plays the first role, Ninja the second.</p>
+<ul>
+<li><strong><code>CMakeCache.txt</code> remembers <code>-D</code> options</strong> per build folder. Each <code>build-*</code> folder is an independent configuration that shares only the source.</li>
+<li><strong>Editing <code>CMakeLists.txt</code> re-runs configure automatically</strong> on the next build (<code>[0/1] Re-running CMake...</code>). Editing a <code>.cpp</code> file only rebuilds.</li>
+<li><strong>Header (lines 1–7):</strong> <code>project(... VERSION 0.2.0)</code> is the package version consumers ask for. <code>CXX_STANDARD 17</code> + <code>REQUIRED</code> + <code>EXTENSIONS OFF</code> means exactly <code>-std=c++17</code> (not <code>gnu++17</code>). <code>EXPORT_COMPILE_COMMANDS</code> writes the per-file compile commands that clangd and clang-tidy (<code>-p build-tidy</code>) read.</li>
+<li><strong>Top-level check (lines 9–15):</strong> <code>CMAKE_SOURCE_DIR == PROJECT_SOURCE_DIR</code> only when this repo <em>is</em> the build. The single <code>if(EKF_IS_TOP_LEVEL)</code> at line 72 decides whether the CLI, tests and install rules are built, so a consumer gets only the library. (The sanitizer <code>if</code> at line 62 is separate: it decides <em>how</em> <code>ekf_core</code> is compiled, not <em>what</em> is built.)</li>
+<li><strong>Options (lines 17–21):</strong> <code>option(NAME "help" DEFAULT)</code>, set with <code>-DNAME=ON</code>. The defaults are the safe choice.</li>
+</ul>
+<p><strong>Targets</strong> are the core idea: a target is a library or executable, and every <code>target_*</code> command attaches a property to one. <em>Who</em> a property applies to is set by a keyword:</p>
+<table>
+<thead>
+<tr>
+<th>Keyword</th>
+<th style="text-align: center;">Applies to <code>ekf_core</code></th>
+<th style="text-align: center;">Passed to targets that link it</th>
+<th>Use it when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PRIVATE</code></td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✗</td>
+<td>Only needed to build my <code>.cpp</code> files</td>
+</tr>
+<tr>
+<td><code>PUBLIC</code></td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+<td>My <strong>headers</strong> need it, so my users need it too</td>
+</tr>
+<tr>
+<td><code>INTERFACE</code></td>
+<td style="text-align: center;">✗</td>
+<td style="text-align: center;">✓</td>
+<td>I build nothing (header-only), but users need it</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Lines</th>
+<th>Setting</th>
+<th>Keyword</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>39–43</td>
+<td><code>include/</code> directory</td>
+<td>PUBLIC</td>
+<td>Users <code>#include "ekf_core/..."</code></td>
+</tr>
+<tr>
+<td>44</td>
+<td>Eigen</td>
+<td>PUBLIC</td>
+<td>The headers use <code>Eigen::Vector3d</code></td>
+</tr>
+<tr>
+<td>45</td>
+<td><code>cxx_std_17</code></td>
+<td>PUBLIC</td>
+<td>The headers use <code>std::optional</code>, <code>[[nodiscard]]</code></td>
+</tr>
+<tr>
+<td>48–52</td>
+<td><code>-Wall -Werror</code>, <code>-O3</code></td>
+<td>PRIVATE</td>
+<td>My strictness must not break a consumer's build</td>
+</tr>
+<tr>
+<td>57</td>
+<td><code>-march=native</code></td>
+<td>PUBLIC</td>
+<td>It changes Eigen's memory layout; every target must agree (PRIVATE caused the x86 exit-139 crash)</td>
+</tr>
+<tr>
+<td>63–66</td>
+<td>sanitizers</td>
+<td>PUBLIC inside <code>BUILD_INTERFACE</code></td>
+<td>Test executables need the runtime too, but it must never ship</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><code>STATIC</code> produces <code>libekf_core.a</code>, copied into whatever links it (no runtime dependency). The <code>ekf_core::ekf_core</code> alias gives consumers one name for both <code>find_package</code> and <code>FetchContent</code>. <code>find_package(Eigen3 ... NO_MODULE)</code> uses Eigen's own config file ("config mode").</li>
+<li><strong>Generator expressions</strong> <code>$&lt;...&gt;</code> are evaluated per configuration at generate time: <code>$&lt;$&lt;CONFIG:Release&gt;:-O3&gt;</code>, and <code>$&lt;BUILD_INTERFACE:...&gt;</code> / <code>$&lt;INSTALL_INTERFACE:...&gt;</code> for the include path, which differs between the source tree (<code>/workspace/include</code>) and an install (<code>&lt;prefix&gt;/include</code>).</li>
+<li><strong>The MCAP block (lines 83–101) is a <code>FetchContent</code> example:</strong> it downloads headers at a pinned tag at configure time. <code>FetchContent_Populate</code> only downloads; <code>FetchContent_MakeAvailable</code> also runs the fetched project's <code>CMakeLists.txt</code>, which is what consuming <code>ekf_core</code> needs.</li>
+<li><strong>Install/export (lines 115–142)</strong> produces the package that <code>find_package(ekf_core 0.2)</code> loads: the library, the headers, a targets file (<code>ekf_core::ekf_core</code> = this <code>.a</code> + include dirs + Eigen), a config file (re-finds Eigen with <code>find_dependency</code>, then loads the targets) and a version file (<code>SameMinorVersion</code>: 0.2 accepts 0.2.x, not 0.3). <em>MATLAB analogy:</em> packaging a toolbox with its version and required toolboxes.</li>
+</ul>
+<p><strong>For W3-D1:</strong> keep the header, top-level check, options, warnings (PRIVATE), the <code>-march</code> rule, sanitizers and GoogleTest. Change the project/library names and sources. Drop MCAP and install/export for now. Add <code>FetchContent_Declare(ekf_core URL &lt;v0.2.0 tarball&gt;)</code> + <code>FetchContent_MakeAvailable(ekf_core)</code> and link <code>ekf_core::ekf_core</code> (PUBLIC if the new library's headers include <code>ekf_core</code> headers).</p>
+<p><strong>Self-check</strong></p>
+<ol>
+<li><em>Edit <code>src/pose_history.cpp</code> vs add a new <code>.cpp</code>?</em> Edit: build only. New file: it is added to <code>CMakeLists.txt</code>, which triggers an automatic reconfigure on the next build.</li>
+<li><em><code>calib_core</code>'s headers include <code>ekf_core/pose_history.hpp</code>. PUBLIC or PRIVATE?</em> PUBLIC: users of <code>calib_core</code> then need <code>ekf_core</code>'s include path and Eigen too.</li>
+<li><em>Why are the warnings PRIVATE but <code>-march=native</code> PUBLIC?</em> Warnings only govern my own code; <code>-march</code> changes the memory layout of shared Eigen types, so all targets must match.</li>
+<li><em>Does a consumer build <code>test_ekf</code>?</em> No: <code>if(EKF_IS_TOP_LEVEL)</code> (line 72) excludes it.</li>
+</ol>
+<h3 id="a2-docker-dockerdockerfile">A.2 Docker (<a href="../docker/Dockerfile">docker/Dockerfile</a>)</h3>
+<ul>
+<li><strong>Image:</strong> a frozen filesystem with tools installed (the MATLAB installation). <strong>Container:</strong> a running instance (a MATLAB session); changes vanish unless they're in a mounted folder.</li>
+<li><strong>Layers and the cache:</strong> each instruction is a layer. Docker reuses a layer if that instruction and everything above it are unchanged; once one layer changes, every later layer in that stage rebuilds. So things that rarely change go at the top and source code at the bottom.</li>
+<li><strong>Multi-stage build:</strong> each <code>FROM</code> starts a stage. <code>dev</code> (tools, ~1 GB) → <code>builder</code> (inherits <code>dev</code>, adds source, compiles) → <code>runtime</code> (<strong>fresh</strong> Ubuntu + one binary, ~80 MB). Choose one with <code>--target</code>. <em>Analogy:</em> full MATLAB vs a deployed app on the MATLAB Runtime.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Lines</th>
+<th>What</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>6</td>
+<td><code>DEBIAN_FRONTEND=noninteractive</code></td>
+<td>Prevents <code>apt</code> prompts from hanging the build</td>
+</tr>
+<tr>
+<td>9–21</td>
+<td>One <code>RUN</code>: update, install, clean up</td>
+<td>Cleaning in a <em>later</em> <code>RUN</code> can't shrink the image: the earlier layer still holds the files</td>
+</tr>
+<tr>
+<td>10–19</td>
+<td>Packages</td>
+<td>Compiler, CMake, Ninja, gdb, clang tools; Eigen and GoogleTest satisfy <code>find_package</code></td>
+</tr>
+<tr>
+<td>24–31</td>
+<td><code>devuser</code>, UID 1000; <code>/workspace</code> owned by it</td>
+<td>Files written into the mounted repo aren't root-owned on the Mac</td>
+</tr>
+<tr>
+<td>40–43</td>
+<td><code>ARG USERNAME</code> re-declared in <code>builder</code></td>
+<td><strong>ARGs don't carry across stages</strong> (<code>ENV</code> persists into the running container; <code>ARG</code> exists only during the build)</td>
+</tr>
+<tr>
+<td>43</td>
+<td><code>COPY . /workspace</code></td>
+<td>A <strong>snapshot</strong> of the build context, filtered by <a href="../.dockerignore">.dockerignore</a> (no <code>.git</code>, <code>build-*</code>, <code>*.mcap</code>)</td>
+</tr>
+<tr>
+<td>50–57</td>
+<td><code>runtime</code></td>
+<td>Only <code>libstdc++6</code> is needed: Eigen is header-only and <code>ekf_core</code> is static, so both are compiled into the binary. <code>ENTRYPOINT</code> makes the image behave like <code>ekf_cli</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>For W3-D1:</strong> keep the <code>dev</code> stage, user setup and cleanup pattern, the builder/runtime pattern and <code>.dockerignore</code>. Add packages such as <code>libopencv-dev</code> / <code>libpcl-dev</code> (slower first build). Change the binary name.</p>
+<p><strong>Self-check</strong></p>
+<ol>
+<li><em>Why not clean up in a separate final <code>RUN</code>?</em> The files remain in the earlier layer, so the image doesn't shrink.</li>
+<li><em>Why doesn't <code>runtime</code> need Eigen or <code>libekf_core.a</code>?</em> Both are compiled into the binary (header-only; static).</li>
+<li><em>Edit a <code>.cpp</code>, rebuild <code>runtime</code>: what re-runs?</em> <code>dev</code>: cached (no source in it). <code>builder</code>: <code>COPY</code> and the CMake <code>RUN</code> re-run. <code>runtime</code>: <code>FROM</code> + apt cached; <code>COPY --from=builder</code> re-runs because the binary changed.</li>
+<li><em>How does <code>/workspace</code> get the source in the Dev Container vs <code>builder</code>?</em> Dev Container: a live <strong>bind mount</strong> (edits appear instantly, <code>build/</code> persists on the Mac). <code>builder</code>: a <code>COPY</code> snapshot frozen at image build time.</li>
+</ol>
+<h3 id="a3-dev-container-devcontainerdevcontainerjson">A.3 Dev Container (<a href="../.devcontainer/devcontainer.json">.devcontainer/devcontainer.json</a>)</h3>
+<table>
+<thead>
+<tr>
+<th>Lines</th>
+<th>Setting</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3–7</td>
+<td><code>build</code></td>
+<td>Build <code>docker/Dockerfile</code> from the repo root and stop at the <code>dev</code> stage</td>
+</tr>
+<tr>
+<td>8</td>
+<td><code>remoteUser</code></td>
+<td>Terminal and editor run as <code>devuser</code></td>
+</tr>
+<tr>
+<td>9–10</td>
+<td><code>workspaceFolder</code> / <code>workspaceMount</code></td>
+<td>Bind-mount the repo at <code>/workspace</code>; <code>consistency=cached</code> trades a tiny delay for faster file I/O on macOS</td>
+</tr>
+<tr>
+<td>13</td>
+<td><code>initializeCommand</code></td>
+<td>Runs <strong>on the Mac</strong> before the container is created, so the mount source <code>~/datasets</code> exists</td>
+</tr>
+<tr>
+<td>14–16</td>
+<td><code>mounts</code></td>
+<td><code>~/datasets</code> (Mac) → <code>/data</code> (container); datasets stay outside the repo</td>
+</tr>
+<tr>
+<td>19–31</td>
+<td>extensions + settings</td>
+<td>clangd (reads <code>compile_commands.json</code>, shows clang-tidy live), CMake Tools, test adapter; Ninja; no auto-configure</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Rebuild Container</strong> is needed when anything fixed at creation changes: Dockerfile packages, mounts, user, extensions. Source edits never need it.</p>
+<p><strong>Self-check</strong></p>
+<ol>
+<li><em>Add <code>libopencv-dev</code> to the Dockerfile: what's needed?</em> Rebuild the container (the package is baked into the image). Then add <code>find_package(OpenCV)</code> and link it in <code>CMakeLists.txt</code>; the next build reconfigures automatically.</li>
+<li><em>KITTI is in <code>~/datasets/kitti</code> on the Mac. What path does the code use?</em> <code>/data/kitti/...</code>, made possible by the mount on line 15.</li>
+<li><em>Why does <code>initializeCommand</code> run on the Mac?</em> The mount source is a Mac folder that must exist before the container is created; from inside it would be too late, and the container can't create Mac folders outside its mounts.</li>
+</ol>
+<h3 id="a4-continuous-integration-githubworkflowsciyml">A.4 Continuous integration (<a href="../.github/workflows/ci.yml">.github/workflows/ci.yml</a>)</h3>
+<ul>
+<li>Every run gets <strong>brand-new machines</strong>: CI proves the project builds from scratch, not just on the developer's Mac.</li>
+<li><strong>Triggers:</strong> pushes to <code>main</code>, tags <code>v*</code>, pull requests into <code>main</code>.</li>
+<li><strong>Jobs run in parallel and independently</strong>; steps within a job run in order, and any non-zero exit fails that job. A red pipeline means <em>at least one</em> job failed: read which one.</li>
+<li><code>runs-on</code> is the VM; <code>container: ubuntu:22.04</code> runs the steps inside a plain Ubuntu container (same OS as <code>dev</code>).</li>
+<li><code>env: APT_PACKAGES</code> is shared by four jobs and <strong>must be kept in sync with the Dockerfile by hand</strong>.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Job</th>
+<th>Enforces</th>
+<th>Past failure</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>build-and-test</code></td>
+<td>Debug + ASan/UBSan build; all tests pass</td>
+<td>exit 8: latency assert in Debug</td>
+</tr>
+<tr>
+<td><code>lint</code></td>
+<td><code>clang-format --dry-run --Werror</code>; clang-tidy with warnings as errors</td>
+<td>exit 123: unformatted code; missing MCAP header for tidy</td>
+</tr>
+<tr>
+<td><code>benchmark</code></td>
+<td>Release p50/p95/p99 in the run summary; <code>continue-on-error</code>, so informational only (shared runners are noisy)</td>
+<td></td>
+</tr>
+<tr>
+<td><code>mcap-build</code></td>
+<td>MCAP build + smoke run (<code>test -s</code>: file exists and is non-empty)</td>
+<td>exit 139: <code>-march=native</code> ABI mismatch</td>
+</tr>
+<tr>
+<td><code>docker-runtime-check</code></td>
+<td><code>--target runtime</code> builds and runs (on the bare VM, because it needs Docker)</td>
+<td>SHA-256 checkout failure</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The SHA-256 story:</strong> <code>actions/checkout</code> fetches with git, which failed on 64-character commit IDs. In jobs 1–4 git isn't installed yet inside the bare container, so checkout falls back to a tarball and works. Job 5 downloads the tarball explicitly with <code>curl</code> and <code>github.token</code>.</p>
+<p><strong><code>github.token</code> only reads the repo the workflow belongs to.</strong> A secret needed by CI must be stored as a GitHub repository secret; a developer's local shell configuration is invisible to CI.</p>
+<p><strong>For W3-D1:</strong> keep the triggers, <code>APT_PACKAGES</code>, <code>build-and-test</code>, <code>lint</code>, and later the runtime check. Drop <code>benchmark</code> and <code>mcap-build</code> for now. Fetch <code>ekf_core</code> by <strong>tarball URL</strong> (<code>https://github.com/jamersoncolby/ekf-fusion-engine/archive/refs/tags/v0.2.0.tar.gz</code>). The repo was made public on Dec 23, so this needs neither git (avoiding SHA-256) nor a token.</p>
+<p><strong>Self-check</strong></p>
+<ol>
+<li><em>Push unformatted code: which job fails, and does <code>build-and-test</code> run?</em> <code>lint</code> fails. <code>build-and-test</code> still runs and passes (independent job; formatting doesn't affect compilation). The pipeline shows red overall.</li>
+<li><em>Why can't <code>benchmark</code> turn the pipeline red?</em> <code>continue-on-error: true</code>, deliberately, because shared runners give noisy timings; the official numbers are local.</li>
+<li><em>Why would <code>GIT_REPOSITORY</code> fail in the new repo's CI, and what's the fix?</em> Two reasons: the repo was private (and <code>github.token</code> can't read another repo), and it uses SHA-256 object IDs, which older git and tooling mishandle. Fix: make it public and fetch the tag's tarball by <code>URL</code>.</li>
+</ol>
+<hr />
+<h2 id="21-appendix-b-filter-walkthrough-study-notes">21. Appendix B: Filter walkthrough (study notes)</h2>
+<p>Notes from the Dec 23, 2026 evening study session: <code>ekf_core</code>'s filter read top to bottom, with MATLAB equivalents, worked numbers and self-check questions with corrected answers. Section 6 gives the maths compactly; this appendix builds the intuition behind it.</p>
+<p><strong>To revisit:</strong> E4 was done at the end of a long day; work through its worked examples again by hand. E5 (<code>PoseHistory</code> re-read) and the optional E6 (re-implement the ESKF as a ~40-line MATLAB script and compare against <code>mh01.csv</code>) are still open.</p>
+<h3 id="b1-the-state-e1-state_estimatorhpp">B.1 The state (E1) (<a href="../include/ekf_core/state_estimator.hpp">state_estimator.hpp</a>)</h3>
+<table>
+<thead>
+<tr>
+<th>Member</th>
+<th>Size</th>
+<th>Meaning</th>
+<th>MATLAB</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>x_</code> (0–2)</td>
+<td>3</td>
+<td><code>p_world</code>, metres</td>
+<td><code>x(1:3)</code></td>
+</tr>
+<tr>
+<td><code>x_</code> (3–5)</td>
+<td>3</td>
+<td><code>v_world</code>, m/s</td>
+<td><code>x(4:6)</code></td>
+</tr>
+<tr>
+<td><code>x_</code> (6–8)</td>
+<td>3</td>
+<td>rotation vector: a <strong>mirror</strong> of the orientation</td>
+<td><code>x(7:9)</code></td>
+</tr>
+<tr>
+<td><code>q_world_body_</code></td>
+<td>4</td>
+<td><strong>The authoritative orientation</strong>: rotates body vectors into the world frame</td>
+<td><code>quaternion</code></td>
+</tr>
+<tr>
+<td><code>P_</code></td>
+<td>9×9</td>
+<td>Covariance of the <strong>error</strong> <code>[δp, δv, δθ]</code>, not of <code>x</code> itself</td>
+<td><code>P</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Error-state idea:</strong> the filter keeps a best guess (the nominal state) and a description of how wrong it might be (<code>P_</code>). Position and velocity errors are plain differences; orientation error is a small rotation <code>δθ</code> (3 numbers), because quaternions can't be subtracted.</li>
+<li><strong>Why 9×9 and not 10×10:</strong> a unit quaternion has 4 numbers but only 3 degrees of freedom (|q| = 1). A 4×4 covariance over it would be singular in the direction that breaks the constraint; 3 numbers for 3 degrees of freedom keep <code>P</code> full-rank.</li>
+<li><strong>Why <code>x(7:9)</code> exists:</strong> it is the interface in both directions. <code>Initialize()</code> reads the starting orientation from it (<code>q = ExpSO3(x0(7:9))</code>), <code>state()</code> exposes it to <code>ekf_cli</code> and the tests, and Predict/Update rewrite it after every change of <code>q</code>.</li>
+<li><strong>Eigen syntax:</strong> <code>x_.segment&lt;3&gt;(6)</code> = 3 elements from 0-based index 6 = MATLAB <code>x(7:9)</code>; <code>&lt;3&gt;</code> is a compile-time length (fixed size, no allocation). <code>P_.block&lt;3,3&gt;(r,c)</code> = <code>P(r+1:r+3, c+1:c+3)</code>.</li>
+<li><strong>Inputs:</strong> <code>linear_accel</code> is <strong>specific force</strong> in the body frame: acceleration minus gravity, so a level IMU at rest reads about +9.81 up. <code>angular_vel</code> is the body rate (rad/s). Vision <code>position</code> is in the world frame (m); <code>pos_covariance</code> is in m².</li>
+</ul>
+<p><strong>Self-check</strong></p>
+<ol>
+<li><em>At rest and level (<code>R = I</code>, <code>f = (0,0,9.81)</code>), what is <code>a_world = R·f + g</code>?</em> <code>(0,0,9.81) + (0,0,−9.81) = 0</code>. Correct, because the body isn't accelerating: the accelerometer feels the table's push, and adding <code>g</code> cancels it. Without <code>+ g</code>, position error would be ½·9.81·t², about 490 m after 10 s.</li>
+<li><em><code>P_(0,0) = 0.01</code> means?</em> It is a <strong>variance</strong> (m²), not σ: σ = √0.01 = 0.1 m = 10 cm, so the x-position error is within ±10 cm with about 68% probability. Off-diagonal entries are covariances between errors.</li>
+<li><em>Why a 3-number <code>δθ</code> rather than the quaternion's 4?</em> See "Why 9×9" above.</li>
+<li><em>Why does <code>x(7:9)</code> exist if <code>q</code> is authoritative?</em> It is the input/output interface (see above).</li>
+</ol>
+<h3 id="b2-predict-part-1-strapdown-integration-e2-state_estimatorcpp37-45">B.2 Predict part 1: strapdown integration (E2) (<a href="../src/state_estimator.cpp#L37-L45">state_estimator.cpp:37-45</a>)</h3>
+<pre><code class="language-matlab">dt = t_imu - t_last;
+R  = rotmat(q, 'point');              % body -&gt; world
+a  = R*f_body + [0;0;-9.81];          % true acceleration, world frame
+p  = p + v*dt + 0.5*a*dt^2;           % constant-acceleration kinematics (uses the OLD v)
+v  = v + a*dt;
+q  = normalize(q * quaternion(w_body'*dt, 'rotvec'));
+x(7:9) = rotvec(q);
+</code></pre>
+<ul>
+<li><strong>The order of p and v matters:</strong> position uses the old velocity, matching <code>p₀ + v₀t + ½at²</code>. Swapping the lines gives <code>v₀dt + 1.5·a·dt²</code>, which counts the acceleration three times over.</li>
+<li><strong>Right multiplication <code>q ⊗ Δq</code>:</strong> the gyro measures ω about the body's <strong>own</strong> axes, and the right-hand factor of a quaternion product is applied in the left factor's body frame (an <em>intrinsic</em> rotation). <code>Δq ⊗ q</code> would rotate about the fixed world axes.</li>
+<li><strong><code>.normalized()</code></strong> applies to the whole product, i.e. the new orientation. It does <strong>not</strong> remove rotation: every valid rotation has |q| = 1, and the angle is encoded inside the components, <code>q = (cos θ/2, axis·sin θ/2)</code>. Normalizing removes accumulated rounding drift; a non-unit <code>q</code> would give a rotation matrix that also scales vectors, creating fake acceleration.</li>
+<li><strong>Bias grows quadratically:</strong> a constant accelerometer bias <code>b</code> is integrated twice: <code>δv = b·t</code>, <code>δp = ½·b·t²</code>. For <code>b = 0.05 m/s²</code>: 2.5 m after 10 s, 90 m after 60 s. With 20 Hz camera corrections the drift stays bounded, but the bias constantly pulls the estimate away: EuRoC RMSE is 30.8 cm without bias compensation vs 4.73 cm with it. The real fix is a 15-state filter that estimates the bias (§15).</li>
+</ul>
+<h3 id="b3-predict-part-2-covariance-propagation-e3-state_estimatorcpp47-58">B.3 Predict part 2: covariance propagation (E3) (<a href="../src/state_estimator.cpp#L47-L58">state_estimator.cpp:47-58</a>)</h3>
+<p><strong><code>P = F·P·Fᵀ + Q</code> is the statistics rule <code>cov(A·x) = A·Σ·Aᵀ</code>, applied once per IMU step:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Statistics rule</th>
+<th>Line 58</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>A</code>, the linear map</td>
+<td><code>F</code>, the error-state Jacobian (entry (i,j) = how error <em>i</em> responds to error <em>j</em>)</td>
+</tr>
+<tr>
+<td><code>x</code>, the random vector</td>
+<td>the <strong>error</strong> <code>δx = [δp, δv, δθ]</code>, not the state <code>x_</code></td>
+</tr>
+<tr>
+<td><code>Σ</code></td>
+<td>the old <code>P</code></td>
+</tr>
+<tr>
+<td>result</td>
+<td>the new <code>P</code></td>
+</tr>
+<tr>
+<td>(extra)</td>
+<td><code>+ Q</code>: new noise added this step</td>
+</tr>
+</tbody>
+</table>
+<p><code>F = I + A·dt</code>. As <code>dt → 0</code>, <code>F → I</code>: over 5 ms every error mostly persists. The off-diagonal blocks are the slow leaks:</p>
+<table>
+<thead>
+<tr>
+<th>Block</th>
+<th>Code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>F(p,v)</code></td>
+<td><code>I·dt</code></td>
+<td>A velocity error becomes a position error</td>
+</tr>
+<tr>
+<td><code>F(v,θ)</code></td>
+<td><code>−R·[f]×·dt</code></td>
+<td><strong>A tilt error leaks gravity into the horizontal axes</strong></td>
+</tr>
+<tr>
+<td><code>F(θ,θ)</code></td>
+<td><code>I − [ω]×·dt</code></td>
+<td>The body-frame error rotates with the body</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Tilt example (the key intuition):</strong> a level body (<code>f = (0,0,9.81)</code>) with a pitch error <code>δθ = (0, ε, 0)</code>:</p>
+<pre><code>f × δθ = (0,0,9.81) × (0,ε,0) = (−9.81ε, 0, 0)
+−R·[f]×·δθ = (+9.81ε, 0, 0)               ← fake horizontal acceleration
+
+1° tilt: ε = 0.0175 rad → 9.81 · 0.0175 = 0.172 m/s²
+         δp(10 s) = ½ · 0.172 · 10² ≈ 8.6 m      (vs 2.5 m for a 0.05 m/s² bias)
+</code></pre>
+<p>Attitude accuracy drives position accuracy, and the θ–v coupling in <code>P</code> is what lets position measurements correct tilt.</p>
+<p><strong>Q:</strong> accelerometer noise σa gives a per-step velocity error σa·dt, so the variance is <code>σa²·dt²</code> (gyro likewise for δθ). The position block is zero: noise reaches position only through velocity, via <code>F(p,v)</code> on later steps. <code>P_vv</code> grows linearly and keeps feeding <code>P_pp</code>, so position variance grows faster than linearly (≈ t³) between corrections. (Textbooks use noise <em>density</em>, <code>σ²·dt</code>; the per-sample form here is a known simplification, §15.)</p>
+<h3 id="b4-updatevision-e4-state_estimatorcpp66-105">B.4 UpdateVision (E4) (<a href="../src/state_estimator.cpp#L66-L105">state_estimator.cpp:66-105</a>)</h3>
+<pre><code class="language-matlab">H  = [eye(3) zeros(3,6)];       % camera sees position only
+y  = z - x(1:3);                % residual: &quot;how surprised am I?&quot;
+S  = H*P*H' + R;                % = P(1:3,1:3) + R: expected spread of the residual
+K  = P*H'/S;                    % 9x3 gain; MATLAB's / solves, never inverts
+dx = K*y;                       % correction for all 9 error states
+x(1:6) = x(1:6) + dx(1:6);
+q  = normalize(q * quaternion(dx(7:9)','rotvec'));   % body-frame error: right multiply
+A  = eye(9) - K*H;
+P  = A*P*A' + K*R*K';  P = (P+P')/2;                 % Joseph form + symmetrize
+</code></pre>
+<ul>
+<li><strong>The gain is a trust ratio.</strong> In 1-D, <code>K = P/(P+R)</code>: an unsure prediction (P ≫ R) gives K → 1 (follow the camera); a noisy camera (R ≫ P) gives K → 0 (keep the prediction).</li>
+<li><strong>Why <code>ldlt.solve(H*P).transpose()</code> equals <code>P·Hᵀ·S⁻¹</code>:</strong> transposing (P and S are symmetric) gives <code>Kᵀ = S⁻¹·H·P</code>, i.e. solve <code>S·X = H·P</code>, then <code>K = Xᵀ</code>. No inverse is ever formed (AGENTS.md).</li>
+</ul>
+<p><strong>Worked example 1, 1-D fusion:</strong></p>
+<pre><code>P = 0.04 m² (σ = 20 cm, prediction)     R = 0.0004 m² (σ = 2 cm, camera)
+S = 0.04 + 0.0004 = 0.0404
+K = 0.04 / 0.0404 = 0.990
+P_new = (1 − 0.990) · 0.04 = 0.000396 m²   →   σ_new ≈ 1.99 cm
+</code></pre>
+<p>The filter moves 99% of the way towards the 10× more precise camera, and the fused result (1.99 cm) beats even the camera alone (2 cm): combining independent estimates always helps.</p>
+<p><strong>Worked example 2: how a position measurement corrects velocity</strong> (2-state toy, <code>[p, v]</code>):</p>
+<pre><code>P = [ 0.04  0.02 ]      P(p,v) = 0.02: coupling built by F(p,v) during Predict
+    [ 0.02  0.03 ]
+H = [1 0],  R = 0.0004
+S = P(1,1) + R = 0.0404
+K = P·Hᵀ / S = [0.04; 0.02] / 0.0404 = [0.990; 0.495]
+
+Camera residual y = 0.10 m:
+dx = K·y = [0.099 m; 0.0495 m/s]   → velocity corrected by ~5 cm/s without being measured
+</code></pre>
+<p>With <code>P(p,v) = 0</code> the velocity gain would be 0, and the camera could never fix velocity. <strong>Off-diagonal covariance is how unmeasured states get corrected.</strong> Attitude is corrected the same way, through the <code>P(v,θ)</code> coupling built by <code>F(v,θ)</code>.</p>
+<p><strong>Self-check (corrected answers)</strong></p>
+<ol>
+<li><em>1-D numbers?</em> See worked example 1.</li>
+<li><em>How do velocity and attitude get corrected from position only?</em> Through the off-diagonal entries of <code>P</code> (worked example 2), not through the <code>x(7:9)</code> interface.</li>
+<li><em>Why inject <code>δθ</code> by right multiplication?</em> <code>δθ</code> is defined in the body frame (as <code>F(θ,θ)</code> treats it), the same reason as the gyro increment in B.2.</li>
+<li><em>Why doesn't UpdateVision advance <code>last_timestamp_sec_</code>?</em> The variable means "the time the state has been integrated to". An update corrects the state at the current time without moving it forward. Advancing the clock to a vision stamp of 0.0125 s would make the next Predict (IMU at 0.015 s) integrate 2.5 ms instead of 5 ms, losing motion on every frame (§5.4).</li>
+</ol>
+<h3 id="b5-two-ideas-to-keep">B.5 Two ideas to keep</h3>
+<ol>
+<li><strong>Tilt error turns gravity into fake acceleration:</strong> 1° gives about 8.6 m of position error in 10 s without corrections.</li>
+<li><strong>Off-diagonal covariance is how unmeasured states get corrected:</strong> Predict builds the couplings, and Update uses them.</li>
+</ol>
   </main>
 </div>
 <script>
