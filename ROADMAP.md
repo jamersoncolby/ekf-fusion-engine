@@ -518,6 +518,41 @@ Avoid swapping out Phase 2 or Phase 3: later phases use their outputs, and the t
 
 ---
 
+## Optional — Hand-Written CUDA Kernels *(not scheduled)*
+
+> **Status (added Dec 23):** optional extra, placed after everything currently planned. It has no dates and does not change W1–W16, their deliverables or Launch. **Agents:** don't start or schedule this unless the owner asks.
+>
+> **Swap note:** if the owner wants it later, this can be exchanged for another planned piece or phase instead of being added on top. See *Swap options* below.
+
+**Repo (default name):** `cuda-kernels` · **Exit tag:** `v0.1.0` · **Needs first:** W6–W7 (GPU dev environment and TensorRT wrapper) · **Compute:** `g6.xlarge`, roughly 10–15 h (~$8–12 on-demand) · **Size:** about 2 weeks at the normal cadence; week 1 stands alone
+
+**Why:** 5 of the 11 best target reqs ask for CUDA / GPU programming, and it is the way into GPU and AI inference roles. Phase 3 runs models through TensorRT but never has the owner write a kernel.
+
+**Scope:** two kernels the perception pipeline could use, each tested against a plain CPU version and timed against an NVIDIA library. Kernel 1 is image preprocessing (resize + normalize), a good first kernel because every pixel is independent. Kernel 2 is LiDAR voxel downsampling, which is harder because many points land in the same voxel. The point is learning, so the owner writes the kernel code; agents can help with build files, tests, benchmark scripts and review.
+
+- **Warmups:** SAXPY kernel with a correct timing harness (`cudaEvent`, warmup runs); parallel reduction and prefix sum
+- **Core deliverables (week 1):**
+  - [ ] **CUDA-D1** CMake + CUDA repo with a CPU reference for kernel 1 and GPU-vs-CPU tests
+  - [ ] **CUDA-D2** Kernel 1: bilinear resize + normalize, uint8 HWC to float CHW, no allocation per frame
+  - [ ] **CUDA-D3** Table: CPU vs own kernel vs NVIDIA NPP, p50/p99, with and without host-to-GPU copy time
+  - [ ] **CUDA-D4** Nsight Compute profile, one change made because of it, and before/after numbers
+- **Extended deliverables (week 2):**
+  - [ ] **CUDA-D5** Kernel 2: voxel-grid downsampling of a KITTI scan, tested against a CPU reference and timed against a Thrust version
+  - [ ] **CUDA-D6** Kernel 1 feeding the `trt-perception` wrapper on the GPU, with end-to-end frame latency before and after *(cut first)*
+- **Done when:** outputs match the CPU reference within a stated tolerance; every number is reproducible from a documented command; the README explains where the kernel wins or loses against the library, and why. Beating NPP is not required.
+
+**Swap options:**
+
+| Swap out | What you give up | Effect on the rest |
+|---|---|---|
+| **W11** (3D Gaussian Splatting): easiest swap | Splat training, PSNR/SSIM, fly-through video | Nothing later depends on it. One week, so CUDA-D1 – D4 only. The Phase 4 exit and headline need rewording |
+| **W14** (3D detector or VLM, auto-labeling) | 3D perception / VLM experience | W15 would export the W12 or W13 model instead. One week, so CUDA-D1 – D4 only |
+| **W11 + W14** | Both of the above | Room for all of CUDA-D1 – D6, or week 1 of this and week 1 of the MPC project |
+
+Each week can only be swapped once, so W11 or W14 goes to either this or the MPC project. If only one gets done, pick this one for the GPU / AI inference path and MPC for the planning / controls path. Don't swap out Phase 3: this project builds on it.
+
+---
+
 ## Open Decisions
 
 | Decision | Needed by | Default if undecided |
@@ -530,6 +565,7 @@ Avoid swapping out Phase 2 or Phase 3: later phases use their outputs, and the t
 | Phase 3 model (detector vs depth) | W6 | YOLO-class detector |
 | W14 track (3D detector vs VLM LoRA) | Mar 8 | 3D detector (PointPillars) |
 | Do the optional MPC project, and swap it for something? | Before W11 if swapping | Not scheduled; W1–W16 stay as planned |
+| Do the optional CUDA kernel project, and swap it for something? | Before W11 if swapping | Not scheduled; W1–W16 stay as planned |
 | Jetson for edge benchmark (W12-D3) | W12 Sprint | No (cloud-only numbers) |
 
 ---
