@@ -482,6 +482,42 @@ Phases 2–5 consume `ekf_core`. Recommended: **separate repo per phase** (defau
 
 ---
 
+## Optional — Motion Planning & MPC *(not scheduled)*
+
+> **Status (added Dec 23):** optional extra, placed after everything currently planned. It has no dates and does not change W1–W16, their deliverables or Launch. **Agents:** don't start or schedule this unless the owner asks.
+>
+> **Swap note:** if the owner wants it later, this can be exchanged for another planned piece or phase instead of being added on top. See *Swap options* below.
+
+**Repo (default name):** `mpc-path-tracker` · **Exit tag:** `v0.1.0` · **Compute:** Mac (no GPU) · **Size:** about 2 weeks at the normal cadence
+
+**Why:** 5 of the 11 best target reqs mention motion planning, trajectory optimization or MPC, and W1–W16 only touch it in the W8 A* warmup.
+
+**Scope:** a C++17 controller that steers a simulated car along a path while respecting steering, steering-rate and acceleration limits. The controller predicts with a kinematic bicycle model; the simulator uses a more realistic dynamic bicycle model. `mpc_core` follows the same rules as `ekf_core`: no ROS or file I/O in the core, `Status` returns, no `.inverse()`, no heap allocation per control step after setup.
+
+- **Warmups:** finite-horizon LQR by backward Riccati recursion; cubic spline path with closest-point query
+- **Core deliverables (week 1):**
+  - [ ] **MPC-D1** Vehicle models + simulator, with tests checking the analytic Jacobians against finite differences
+  - [ ] **MPC-D2** `mpc_core` controller: constrained quadratic program (QP) solved with OSQP, returning a `Status` when infeasible
+  - [ ] **MPC-D3** One reference QP solved in both C++ and MATLAB (`quadprog`), with the comparison saved
+  - [ ] **MPC-D4** CLI that runs a double lane change and writes a CSV log
+- **Extended deliverables (week 2):**
+  - [ ] **MPC-D5** Table: MPC vs pure pursuit (lateral error, limit violations) plus p50/p99 solve time
+  - [ ] **MPC-D6** Obstacle case: steer around a parked car, with GIF
+  - [ ] **MPC-D7** Estimator in the loop: tracking with `ekf_core` estimates vs true state *(cut first)*
+- **Done when:** on the double lane change at 10 m/s, RMS lateral error < 0.20 m with zero limit violations; p99 solve time < 10 ms at a 20-step horizon *(starting targets; revise after the first baseline)*.
+
+**Swap options:**
+
+| Swap out | What you give up | Effect on the rest |
+|---|---|---|
+| **W11** (3D Gaussian Splatting): easiest swap | Splat training, PSNR/SSIM, fly-through video | Nothing later depends on it. One week, so it fits MPC-D1 – D4 only. The Phase 4 exit and headline need rewording |
+| **W14** (3D detector or VLM, auto-labeling) | 3D perception / VLM experience, which the robot ML reqs value | W15 would export the W12 or W13 model instead. One week, so MPC-D1 – D4 only |
+| **W11 + W14** | Both of the above | Room for all of MPC-D1 – D7 |
+
+Avoid swapping out Phase 2 or Phase 3: later phases use their outputs, and the target reqs ask for calibration and CUDA.
+
+---
+
 ## Open Decisions
 
 | Decision | Needed by | Default if undecided |
@@ -493,6 +529,7 @@ Phases 2–5 consume `ekf_core`. Recommended: **separate repo per phase** (defau
 | ~~Repo topology & names (W2-D6)~~ | ✅ Decided Dec 22 | **Separate repo per phase**, each consuming `ekf_core` via `FetchContent` pinned to a tag (`v0.2.0` first). Names: `lidar-camera-calib`, `trt-perception`, `sim2real-eval`, `vision-training` |
 | Phase 3 model (detector vs depth) | W6 | YOLO-class detector |
 | W14 track (3D detector vs VLM LoRA) | Mar 8 | 3D detector (PointPillars) |
+| Do the optional MPC project, and swap it for something? | Before W11 if swapping | Not scheduled; W1–W16 stay as planned |
 | Jetson for edge benchmark (W12-D3) | W12 Sprint | No (cloud-only numbers) |
 
 ---
