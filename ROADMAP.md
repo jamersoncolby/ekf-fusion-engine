@@ -553,6 +553,25 @@ Each week can only be swapped once, so W11 or W14 goes to either this or the MPC
 
 ---
 
+## Optional — Weekly Timed C++ Problems *(not scheduled)*
+
+> **Status (added Dec 23):** optional extra. It does not change W1–W16, their warmups, deliverables or Launch. **Agents:** don't start or schedule this unless the owner asks, and never solve these problems for the owner.
+
+**Why:** coding interviews are the biggest risk while C++ is rusty. The plan already has timed practice in the W11 and W16 warmups; this would spread it out from about February.
+
+**Format:** one problem a week, 30 min growing to 45, bare editor, no AI, talking out loud. Afterwards, compile with `-Wall -Wextra -Wpedantic -Werror` and sanitizers, then note what went wrong.
+
+**Problem types:**
+- **Robotics C++:** ring buffer, timestamped interpolation, 2D/3D box IoU, nearest neighbor, RANSAC plane fit, Kalman update without `.inverse()`
+- **General:** arrays and hash maps, two pointers, binary search, heaps, BFS / DFS, intervals
+- **From memory:** rebuild `Predict()` and `UpdateVision()` from a blank file and explain each step
+
+**Ways to fit it in (owner's choice):** an extra 30–45 min a week, or swap one of the five weekly warmups.
+
+**Track:** date, problem, time taken, solved or not, what to review.
+
+---
+
 ## Open Decisions
 
 | Decision | Needed by | Default if undecided |
@@ -566,6 +585,7 @@ Each week can only be swapped once, so W11 or W14 goes to either this or the MPC
 | W14 track (3D detector vs VLM LoRA) | Mar 8 | 3D detector (PointPillars) |
 | Do the optional MPC project, and swap it for something? | Before W11 if swapping | Not scheduled; W1–W16 stay as planned |
 | Do the optional CUDA kernel project, and swap it for something? | Before W11 if swapping | Not scheduled; W1–W16 stay as planned |
+| Do the optional weekly timed C++ problems? | Any time | Not scheduled; W11 and W16 timed warmups stay as planned |
 | Jetson for edge benchmark (W12-D3) | W12 Sprint | No (cloud-only numbers) |
 
 ---
