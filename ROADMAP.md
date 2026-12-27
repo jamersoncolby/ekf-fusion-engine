@@ -248,6 +248,7 @@ Both g6 sizes are the same L4 GPU, so TensorRT engines and benchmark numbers sta
 | W1 | Dec 10 | AI Build | | W1-D1, W1-D2 | | | – | |
 | W1 | Dec 12 | Sprint | | W1-D3 – W1-D5 | | | – | |
 | W3 | Dec 21 | Catch-up (unscheduled) | | W1-D1 – W1-D5 | | | – | ESKF predict/update + guards written; CI green (5 jobs). AWS: projects console (Builder ID + GitHub, MFA on both), $200 custom budget (25/50/75/100% actual + 100% forecast), Free plan ($100 credit; upgrade to Paid + $200 spend limit before G6). G/VT quota cases (us-east-2, 8 vCPU each, opened Dec 21): on-demand **179788969600986**, spot **179788955800416** |
+| W3 | Dec 27 | Sprint (moved from Sat Dec 26) | ~6 h | W3-D1 – W3-D3 | 10% | 3% | – | `lidar-camera-calib` scaffolded (CMake FetchContent of `ekf_core` v0.2.0 tarball + SHA-256 pin, Dev Container, CI green). Deskew (`ComputePointTimes`, `DeskewScan`) + `FitPlane`, 24 tests. KITTI loader + `deskew_eval`. Devkit check: raw scans not motion-compensated; data favours clockwise-from-behind timing despite readme's "counter-clockwise". Metric changed from one hand-picked patch to stacked-scan 0.5 m cube residual. TECHNICALDOCUMENT.md added to the new repo |
 
 ---
 
@@ -328,9 +329,9 @@ Phases 2–5 consume `ekf_core`. Recommended: **separate repo per phase** (defau
 - **Tasks: AI Build:** create repo consuming `ekf_core v0.2.0`; KITTI raw loader; LiDAR motion deskewing using `ekf_core` interpolated poses
 - **Tasks: Weekend Sprint (Sat Dec 26):** run deskewing on KITTI sequences and measure alignment
 - **Deliverables:**
-  - [ ] **W3-D1** New repo building in CI with `ekf_core v0.2.0` via FetchContent. *Where:* `lidar-camera-calib`
-  - [ ] **W3-D2** Deskew module + unit test on a synthetic rotating scan. *Where:* `lidar-camera-calib/src/`, `tests/`
-  - [ ] **W3-D3** Before/after plane-fit residual numbers on ≥ 2 KITTI drives. *Where:* `README.md` → `## Results`
+  - [x] **W3-D1** New repo building in CI with `ekf_core v0.2.0` via FetchContent. *Where:* `lidar-camera-calib`
+  - [x] **W3-D2** Deskew module + unit test on a synthetic rotating scan. *Where:* `lidar-camera-calib/src/`, `tests/`
+  - [x] **W3-D3** Before/after plane-fit residual numbers on ≥ 2 KITTI drives. *Where:* `README.md` → `## Results`
 - **Done when:** deskewed scans show lower plane-fit RMS residual than raw on a known ground/wall patch, on every tested drive.
 
 ### W4 · Dec 28 – Jan 2
