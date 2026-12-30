@@ -249,6 +249,8 @@ Both g6 sizes are the same L4 GPU, so TensorRT engines and benchmark numbers sta
 | W1 | Dec 12 | Sprint | | W1-D3 – W1-D5 | | | – | |
 | W3 | Dec 21 | Catch-up (unscheduled) | | W1-D1 – W1-D5 | | | – | ESKF predict/update + guards written; CI green (5 jobs). AWS: projects console (Builder ID + GitHub, MFA on both), $200 custom budget (25/50/75/100% actual + 100% forecast), Free plan ($100 credit; upgrade to Paid + $200 spend limit before G6). G/VT quota cases (us-east-2, 8 vCPU each, opened Dec 21): on-demand **179788969600986**, spot **179788955800416** |
 | W3 | Dec 27 | Sprint (moved from Sat Dec 26) | ~6 h | W3-D1 – W3-D3 | 10% | 3% | – | `lidar-camera-calib` scaffolded (CMake FetchContent of `ekf_core` v0.2.0 tarball + SHA-256 pin, Dev Container, CI green). Deskew (`ComputePointTimes`, `DeskewScan`) + `FitPlane`, 24 tests. KITTI loader + `deskew_eval`. Devkit check: raw scans not motion-compensated; data favours clockwise-from-behind timing despite readme's "counter-clockwise". Metric changed from one hand-picked patch to stacked-scan 0.5 m cube residual. TECHNICALDOCUMENT.md added to the new repo |
+| W4 | Dec 28 | Planning + plumbing (unscheduled) | | W4-D1 (setup) | | | – | Design agreed: edge alignment + distance transform, plain Eigen LM on SE(3) (Sophus/GTSAM dropped), OpenCV in `apps/` only. `extrinsic_calib` CLI, `edges.*`, `LoadRectifiedCamera`, OpenCV in Dockerfile/CI/CMake. Then picked up Tue's AI Build early: `calib_core/extrinsic.hpp` (4 functions), stub `src/extrinsic.cpp`, 19 tests, app wired to `OptimizeExtrinsic`. Ring ids from point order verified (64 wraps/scan). Python prototype: cost minimum at published for rotation and lateral t; vertical/forward t nearly flat (±5 cm ≤ 0.04 px) |
+| W4 | Dec 30 | AI Build (Tue's block, done Wed) | | W4-D1, W4-D3 | | | – | User wrote `SampleBilinear`, `ApplyLeftIncrement`, `EdgeResidual` (+ LM guards); agent wrote the LM loop on request. Diagnosis: single 20 px cap biased (texture attraction; starting at published drifted to 0.9° / 17 cm); coarse-to-fine caps 40→20→10→5 fixed rotation. Result from 3°/10 cm: **0.28° / 8.8 cm**, same from all starts; residual z +8.3 cm suspected time offset → W4-D2. Synthetic test scene made KITTI-like (old scene's own minimum was 3.7 cm off) |
 
 ---
 
@@ -337,12 +339,12 @@ Phases 2–5 consume `ekf_core`. Recommended: **separate repo per phase** (defau
 ### W4 · Dec 28 – Jan 2
 - ⚠️ Thu Dec 31 (New Year's Eve) & Sat Jan 2: same reduced-scope assumption.
 - **Warmup:** 3-point RANSAC plane & line fitting from scratch (C++17)
-- **Tasks: AI Build:** targetless camera–LiDAR extrinsic optimizer (Sophus/GTSAM on SE(3))
+- **Tasks: AI Build:** targetless camera–LiDAR extrinsic optimizer (edge alignment, plain Eigen LM on SE(3); Sophus/GTSAM dropped Dec 28, see `lidar-camera-calib` TECHNICALDOCUMENT §2.1)
 - **Tasks: Weekend Sprint (Sat Jan 2):** RANSAC outlier filtering & temporal offset estimation (multi-agent worktree)
 - **Deliverables:**
-  - [ ] **W4-D1** Extrinsic optimizer CLI: takes a KITTI drive + initial guess, outputs `T_camera_lidar`. *Where:* `lidar-camera-calib/apps/`
+  - [x] **W4-D1** Extrinsic optimizer CLI: takes a KITTI drive + initial guess, outputs `T_camera_lidar`. *Where:* `lidar-camera-calib/apps/`
   - [ ] **W4-D2** RANSAC filtering + temporal offset estimate with tests. *Where:* `src/`, `tests/`
-  - [ ] **W4-D3** Single-trial recovery result vs KITTI's published extrinsic. *Where:* `README.md` → `## Results`
+  - [x] **W4-D3** Single-trial recovery result vs KITTI's published extrinsic. *Where:* `README.md` → `## Results` *(Dec 30: 3° / 10 cm → 0.28° / 8.8 cm; translation 5 cm target not met, z bias handed to W4-D2)*
 - **Done when:** from a perturbed start, the optimizer converges to KITTI's published extrinsic with reported rotation (°) and translation (cm) error.
 
 ### W5 · Jan 4 – Jan 9
