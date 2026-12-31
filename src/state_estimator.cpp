@@ -23,6 +23,25 @@ void StateEstimator::Initialize(double timestamp_sec, const StateVec& initial_st
   q_world_body_ = ExpSO3(initial_state.segment<3>(6));
 }
 
+StateEstimator::CovMat StateEstimator::ErrorStateTransition(const Eigen::Matrix3d& R_world_body,
+                                                            const Eigen::Vector3d& accel_body,
+                                                            const Eigen::Vector3d& gyro_body,
+                                                            double dt) {
+  const Eigen::Matrix3d I = Eigen::Matrix3d::Identity();
+  CovMat F = CovMat::Identity();  // the bias rows stay identity: a bias only changes by random walk
+  F.block<3, 3>(kPosIdx, kVelIdx) = I * dt;
+  F.block<3, 3>(kVelIdx, kThetaIdx) = -R_world_body * Skew(accel_body) * dt;
+  F.block<3, 3>(kThetaIdx, kThetaIdx) = ExpSO3(-gyro_body * dt).toRotationMatrix();
+
+  // BIAS
+  F.block<3, 3>(kVelIdx, kAccelBiasIdx) = -R_world_body * dt;
+  F.block<3, 3>(kPosIdx, kAccelBiasIdx) = -0.5 * R_world_body * dt * dt;
+  F.block<3, 3>(kPosIdx, kThetaIdx) = -0.5 * R_world_body * Skew(accel_body) * dt * dt;
+  F.block<3, 3>(kThetaIdx, kGyroBiasIdx) = -RightJacobianSO3(gyro_body * dt) * dt;
+
+  return F;
+}
+
 Status StateEstimator::Predict(const ImuMeasurement& imu) {
   // (Guard) --> check-1 <--
   if (!std::isfinite(imu.timestamp_sec) || !imu.linear_accel.allFinite() ||
@@ -34,27 +53,30 @@ Status StateEstimator::Predict(const ImuMeasurement& imu) {
     return Status::kOutOfOrderTimestamp;
   }
 
+  // (correct) remove the estimated biases; use only accel_body / gyro_body from here on
+  // BIAS
+  const Eigen::Vector3d accel_body = imu.linear_accel - x_.segment<3>(12);  // kAccelBiasIdx
+  const Eigen::Vector3d gyro_body = imu.angular_vel - x_.segment<3>(9);     // kGyroBiasIdx
+
   // (propagate) state update
   const double dt = imu.timestamp_sec - last_timestamp_sec_;
   const Eigen::Matrix3d R_world_body = q_world_body_.toRotationMatrix();
-  const Eigen::Vector3d a_world = R_world_body * imu.linear_accel + noise_.g_world;
+  const Eigen::Vector3d a_world = R_world_body * accel_body + noise_.g_world;
   x_.segment<3>(0) += x_.segment<3>(3) * dt + 0.5 * a_world * dt * dt;  // p
   x_.segment<3>(3) += a_world * dt;                                     // v
-  q_world_body_ = (q_world_body_ * ExpSO3(imu.angular_vel * dt)).normalized();
+  q_world_body_ = (q_world_body_ * ExpSO3(gyro_body * dt)).normalized();
   Eigen::AngleAxisd aa(q_world_body_);
   x_.segment<3>(6) = aa.angle() * aa.axis();
 
   // (propagate) state covariance
-  //- initialize
-  CovMat Q = CovMat::Zero();
-  CovMat F = CovMat::Identity();
+  const CovMat F = ErrorStateTransition(R_world_body, accel_body, gyro_body, dt);
   const Eigen::Matrix3d I = Eigen::Matrix3d::Identity();
-  //- compute & fill
-  F.block<3, 3>(0, 3) = I * dt;
-  F.block<3, 3>(3, 6) = -R_world_body * Skew(imu.linear_accel) * dt;
-  F.block<3, 3>(6, 6) = I - Skew(imu.angular_vel) * dt;
+  CovMat Q = CovMat::Zero();
   Q.block<3, 3>(3, 3) = I * noise_.accel_sigma * noise_.accel_sigma * dt * dt;
   Q.block<3, 3>(6, 6) = I * noise_.gyro_sigma * noise_.gyro_sigma * dt * dt;
+  // BIAS
+  Q.block<3, 3>(12, 12) = I * noise_.accel_bias_walk_sigma * noise_.accel_bias_walk_sigma * dt;
+  Q.block<3, 3>(9, 9) = I * noise_.gyro_bias_walk_sigma * noise_.gyro_bias_walk_sigma * dt;
   P_ = F * P_ * F.transpose() + Q;
 
   //- update timestep
@@ -76,7 +98,7 @@ Status StateEstimator::UpdateVision(const VisionPoseMeasurement& vision) {
 
   //- initialize
   const Eigen::Matrix3d I = Eigen::Matrix3d::Identity();
-  Eigen::Matrix<double, 3, 9> H = Eigen::Matrix<double, 3, 9>::Zero();
+  Eigen::Matrix<double, 3, kStateDim> H = Eigen::Matrix<double, 3, kStateDim>::Zero();
   H.block<3, 3>(0, 0) = I;  //- measurement matrix
 
   const Eigen::Vector3d y = vision.position - x_.segment<3>(0);  //- residual
@@ -88,11 +110,13 @@ Status StateEstimator::UpdateVision(const VisionPoseMeasurement& vision) {
     return Status::kNumericalInstability;
   }
 
-  const Eigen::Matrix<double, 9, 3> K = ldlt.solve(H * P_).transpose();  //- gain
-  const StateVec dx = K * y;                                             //- correction
+  const Eigen::Matrix<double, kStateDim, 3> K = ldlt.solve(H * P_).transpose();  //- gain
+  const StateVec dx = K * y;                                                     //- correction
 
-  x_.segment<3>(0) += dx.segment<3>(0);  //- inject
-  x_.segment<3>(3) += dx.segment<3>(3);  //- inject
+  x_.segment<3>(0) += dx.segment<3>(0);    //- inject
+  x_.segment<3>(3) += dx.segment<3>(3);    //- inject
+  x_.segment<3>(9) += dx.segment<3>(9);    //- inject bias
+  x_.segment<3>(12) += dx.segment<3>(12);  //- inject bias
 
   q_world_body_ = (q_world_body_ * ExpSO3(dx.segment<3>(6))).normalized();
   Eigen::AngleAxisd aa(q_world_body_);

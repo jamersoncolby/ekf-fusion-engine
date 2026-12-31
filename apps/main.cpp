@@ -18,9 +18,10 @@
     --seed <n>              noise seed (default 42)
     --no-bias-comp          EuRoC: don't subtract ground-truth initial IMU biases
 
-  State-vector contract with ekf_core (StateEstimator::StateVec, 9 entries):
+  State-vector contract with ekf_core (StateEstimator::StateVec, 15 entries):
     [0..2] p_world, [3..5] v_world, [6..8] orientation as a rotation vector (axis * angle)
-    such that q_world_body = ExpSO3(x.segment<3>(6)).
+    such that q_world_body = ExpSO3(x.segment<3>(6)),
+    [9..11] gyro bias [rad/s], [12..14] accel bias [m/s^2], both in the body frame.
 */
 
 //______ Standard C++ Libraries
@@ -65,13 +66,26 @@ struct LogRecord {
   Eigen::Vector3d v2{Eigen::Vector3d::Zero()};  // IMU: gyro [rad/s]  | VIS: unused
 };
 
+//______ INITIAL COVARIANCE
+// `nav_variance` applies to position, velocity and attitude. The biases get their own 1-sigma
+// values: EuRoC MH_01's largest true biases are 0.078 rad/s and 0.137 m/s^2.
+StateEstimator::CovMat MakeInitialCovariance(double nav_variance) {
+  constexpr double kGyroBiasSigma = 0.1;   // [rad/s]
+  constexpr double kAccelBiasSigma = 0.2;  // [m/s^2]
+  StateEstimator::StateVec variances = StateEstimator::StateVec::Constant(nav_variance);
+  variances.segment<3>(StateEstimator::kGyroBiasIdx).setConstant(kGyroBiasSigma * kGyroBiasSigma);
+  variances.segment<3>(StateEstimator::kAccelBiasIdx)
+      .setConstant(kAccelBiasSigma * kAccelBiasSigma);
+  return variances.asDiagonal();
+}
+
 //______ REPLAY INPUT (everything main() needs to run one replay)
 struct ReplayInput {
   std::vector<LogRecord> events;
   std::vector<ekf_cli::EurocGroundTruth> ground_truth;  // empty unless EuRoC
   int64_t t0_ns{0};
   StateEstimator::StateVec x0{StateEstimator::StateVec::Zero()};
-  StateEstimator::CovMat P0{StateEstimator::CovMat::Identity() * 0.1};
+  StateEstimator::CovMat P0{MakeInitialCovariance(0.1)};
   Eigen::Matrix3d vision_pos_covariance{Eigen::Matrix3d::Identity() * (0.05 * 0.05)};
 };
 
@@ -231,7 +245,7 @@ bool LoadEurocInput(const Options& opt, ReplayInput& in) {
   const ekf_cli::EurocGroundTruth& gt0 = gt.front();
   in.t0_ns = gt0.t_ns;
 
-  // The filter has no bias states yet, so optionally remove the ground-truth initial biases.
+  // Optionally remove the ground-truth initial biases (--no-bias-comp leaves them to the filter).
   const Eigen::Vector3d b_gyro = opt.bias_compensation ? gt0.gyro_bias : Eigen::Vector3d::Zero();
   const Eigen::Vector3d b_accel = opt.bias_compensation ? gt0.accel_bias : Eigen::Vector3d::Zero();
 
@@ -265,7 +279,7 @@ bool LoadEurocInput(const Options& opt, ReplayInput& in) {
   in.x0.segment<3>(6) = aa_world_body.angle() * aa_world_body.axis();
 
   // Initial uncertainty: ~1 cm position, ~1 cm/s velocity, ~0.01 rad attitude (1 sigma).
-  in.P0 = StateEstimator::CovMat::Identity() * 1.0e-4;
+  in.P0 = MakeInitialCovariance(1.0e-4);
   in.vision_pos_covariance =
       Eigen::Matrix3d::Identity() * (opt.vision_sigma_m * opt.vision_sigma_m);
   in.ground_truth = std::move(gt);

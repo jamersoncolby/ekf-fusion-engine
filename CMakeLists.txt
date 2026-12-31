@@ -66,6 +66,12 @@ if(EKF_IS_TOP_LEVEL AND ENABLE_SANITIZERS AND CMAKE_BUILD_TYPE STREQUAL "Debug")
         $<BUILD_INTERFACE:-fsanitize=address,undefined>)
 endif()
 
+# Debug, main project only: lets a test make Eigen abort on any heap allocation in the hot paths.
+# PUBLIC because every target must agree on it (it changes inline Eigen functions).
+if(EKF_IS_TOP_LEVEL AND CMAKE_BUILD_TYPE STREQUAL "Debug")
+    target_compile_definitions(ekf_core PUBLIC $<BUILD_INTERFACE:EIGEN_RUNTIME_NO_MALLOC>)
+endif()
+
 # ---------------------------------------------------------------------------
 # Top-level only: CLI app, tests, install rules
 # ---------------------------------------------------------------------------

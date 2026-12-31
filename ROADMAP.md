@@ -215,7 +215,7 @@ Both g6 sizes are the same L4 GPU, so TensorRT engines and benchmark numbers sta
 | Data transfer out (results/videos only) | < 100 GB/month | ~$0 |
 | **Total** | | **~$80–105** (budget cap: **$200**) |
 
-The Hardware Track has its own **$600** cap, separate from this one.
+The Hardware Track is separate from this one: its cap was **$600**, and the actual spend is **$765.58** (all parts bought, with shipping and tax).
 
 **AWS guardrails:**
 - **AWS Budgets** alerts at $50, $100, $150 and $200 (actual) plus a forecast alert at $200.
@@ -261,6 +261,7 @@ The Hardware Track has its own **$600** cap, separate from this one.
 | W4 | Dec 28 | Planning + plumbing (unscheduled) | | W4-D1 (setup) | | | – | Design agreed: edge alignment + distance transform, plain Eigen LM on SE(3) (Sophus/GTSAM dropped), OpenCV in `apps/` only. `extrinsic_calib` CLI, `edges.*`, `LoadRectifiedCamera`, OpenCV in Dockerfile/CI/CMake. Then picked up Tue's AI Build early: `calib_core/extrinsic.hpp` (4 functions), stub `src/extrinsic.cpp`, 19 tests, app wired to `OptimizeExtrinsic`. Ring ids from point order verified (64 wraps/scan). Python prototype: cost minimum at published for rotation and lateral t; vertical/forward t nearly flat (±5 cm ≤ 0.04 px) |
 | W4 | Dec 30 | AI Build (Tue's block, done Wed) | | W4-D1, W4-D3 | | | – | User wrote `SampleBilinear`, `ApplyLeftIncrement`, `EdgeResidual` (+ LM guards); agent wrote the LM loop on request. Diagnosis: single 20 px cap biased (texture attraction; starting at published drifted to 0.9° / 17 cm); coarse-to-fine caps 40→20→10→5 fixed rotation. Result from 3°/10 cm: **0.28° / 8.8 cm**, same from all starts; residual z +8.3 cm suspected time offset → W4-D2. Synthetic test scene made KITTI-like (old scene's own minimum was 3.7 cm off) |
 | W4 | Dec 30 | Planning (unscheduled) | | — | | | – | Roadmap reordered around perception, autonomy and simulation roles. Hardware Track added. First GPU use moved to Jan 25 |
+| W4 | Dec 31 | AI Build | | BIAS-D1, BIAS-D2 | 6% | 18% | – | 15-state ESKF on branch `bias-estimation`. User wrote bias subtraction, F and Q blocks, and bias injection; agent did scaffolding, tests and review. F made exact (matches finite differences to 1e-8). MH_01: **1.85 cm** with and without ground-truth bias compensation (was 4.73 / 30.8 cm). 18/18 Debug + sanitizer tests, p99 ≤ 3.5 µs. Hardware budget updated to $765.58 |
 
 ---
 
@@ -341,8 +342,8 @@ Most later phases consume `ekf_core`. Recommended: **separate repo per phase** (
 **Time:** about two AI Build blocks. Thu Dec 31 is open because W4-D1 is done; use Thu Jan 7 next, in place of W5-D3 (already the first cut).
 
 - **Deliverables:**
-  - [ ] **BIAS-D1** 15-state ESKF: gyro and accelerometer bias added as random walks; F and Q extended; bias corrected in `Predict()` and updated in `UpdateVision()`. *Where:* `include/ekf_core/`, `src/`
-  - [ ] **BIAS-D2** Tests: the state-transition matrix matches finite differences; a known constant bias is recovered on synthetic data; every existing test still passes. *Where:* `tests/test_state_estimator.cpp`
+  - [x] **BIAS-D1** 15-state ESKF: gyro and accelerometer bias added as random walks; F and Q extended; bias corrected in `Predict()` and updated in `UpdateVision()`. *Where:* `include/ekf_core/`, `src/`
+  - [x] **BIAS-D2** Tests: the state-transition matrix matches finite differences; a known constant bias is recovered on synthetic data; every existing test still passes. *Where:* `tests/test_state_estimator.cpp`
   - [ ] **BIAS-D3** EuRoC MH_01 table: 9-state vs 15-state, each with and without ground-truth bias compensation, plus the raw simulated vision error and new p50/p99 latency. *Where:* `README.md`, `TECHNICALDOCUMENT.md`
   - [ ] **BIAS-D4** Noise settings reviewed, with a short note on why the filter does or does not beat raw vision; ground-truth source corrected in the docs (Machine Hall used a Leica laser tracker, not Vicon); tag **`v0.3.0`**
 - **Done when:** with `--no-bias-comp`, the 15-state filter beats the 9-state filter's 30.8 cm and has lower RMSE than the raw simulated vision; p99 < 50,000 ns. If it can't beat raw vision, BIAS-D4 explains why.
@@ -557,7 +558,7 @@ Most later phases consume `ekf_core`. Recommended: **separate repo per phase** (
 
 > **Separate from the schedule.** Runs Jan 4 – Mar 27 on extra hours only. It never uses a scheduled block, and a hardware delay never moves a W-numbered deliverable. **Agents:** don't count this toward a week's work unless the owner starts a hardware session.
 
-**Repo:** `flatsat-event-cam` · **Exit tag:** `v0.1.0` · **Budget cap:** **$600**, separate from AWS
+**Repo:** `flatsat-event-cam` · **Exit tag:** `v0.1.0` · **Budget:** **$765.58** spent against a $600 cap, separate from AWS
 
 **What it is:** two project ideas combined into one bench. A FlatSat is a flight system laid out on a desk. A Raspberry Pi 5 is the flight computer and runs `ekf_core` live on a real IMU. The Mac plays the simulated vehicle and sends it data over the network (hardware-in-the-loop). An event camera and one ordinary camera are then added as real vision sensors.
 
@@ -581,7 +582,8 @@ flowchart LR
 | [Raspberry Pi 5, 4 GB](https://www.pishop.us/product/raspberry-pi-5-4gb/) | $110.00 | Prophesee recommends 8 GB ([$175](https://www.pishop.us/product/raspberry-pi-5-8gb/)) |
 | [Camera Module 3 NoIR](https://www.pishop.us/product/raspberry-pi-camera-module-3-noir/) + [Pi 5 camera cable](https://www.pishop.us/product/camera-cable-for-raspberry-pi-5/) | $31.45 | Sees visible and near-infrared light. **Not** a heat camera. The cable must be the 22-pin to 15-pin type |
 | [ISM330DHCX IMU board](https://www.adafruit.com/product/4502) + [cable](https://www.adafruit.com/product/4397) | $20.90 | Gyroscope + accelerometer; plugs onto the Pi's pins without soldering |
-| **Subtotal** | **$598.64** | Before sales tax and PiShop/Adafruit shipping, so the full list goes **over** $600 |
+| **Subtotal** | **$598.64** | List prices, before sales tax and PiShop/Adafruit shipping |
+| **Actual total** | **$765.58** | All parts bought, with shipping and tax. $165.58 over the $600 cap |
 | Already owned (assumed) | $0 | microSD card (16 GB+), 5 V USB-C power supply, network cable |
 
 A USB webcam in place of the Camera Module saves $31.45. A thermal camera does not fit: a FLIR Lepton 3.5 board alone was listed at [$369.95](https://www.sparkfun.com/purethermal-mini-pro-jst-sr-with-flir-lepton-3-5.html).
@@ -670,7 +672,7 @@ A USB webcam in place of the Camera Module saves $31.45. A thermal camera does n
 | ~~Do the optional MPC project?~~ | ✅ Decided Dec 30 | **Yes, W13** (core part only) |
 | ~~Weekly timed C++ problems?~~ | ✅ Decided Dec 30 | **Replaced** by `cpp-practice` (Mon/Wed/Fri), Python (Tue/Thu) and the weekly two-language problem |
 | W5 calibration target: is < 1 cm realistic? | W5 Sprint (Jan 9) | Dec 30 result was 8.8 cm, and up/down and forward are barely measurable with this method. Revisit after W4-D2; if it can't be met, report rotation and sideways error against the target and state the limits for the other two directions |
-| Hardware parts order | Dec 30 | Full list is over $600 once tax is added: raise the cap, or hold the second camera and IMU |
+| ~~Hardware parts order~~ | ✅ Closed Dec 31 | **Full list bought**, $765.58 with shipping and tax, over the $600 cap |
 | Second FlatSat camera: visible or near-IR | Jan 9 | Near-IR (Camera Module 3 NoIR), which also sees visible light |
 | New repo names | W6 | `fusion-tracker`, `graph-localization`, `flatsat-event-cam` |
 | Detector for W6–W9 | W6 | A pretrained model with a permissive license (e.g. Apache 2.0) |
